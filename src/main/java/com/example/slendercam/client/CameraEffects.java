@@ -401,10 +401,57 @@ public class CameraEffects {
         return white * 0.65F + wobble * 0.35F;
     }
 
+    /** all the visual / sound state of the camera back to calm (also used on logout). */
+    private static void resetState() {
+        INTENSITY.kill(0F);
+        HUD.kill(0F);
+        FOV.kill(0F);
+        HEAVY.kill(0F);
+        MID.kill(0F);
+        PROX.kill(0F);
+        Arrays.fill(SHAKE_DELAY, 0F);
+        sanity = 0F;
+        rawSanity = 0F;
+        seenNow = false;
+        seenGate = 0F;
+        heldDist = 1.0E9D;
+        swayGate = 0F;
+        swayPeak = SWAY_PEAK_MIN;
+        holdPrevSanity = 0F;
+        blurLevel = 0F;
+        heavyWait = 0;
+        heavyLatched = false;
+        breathEnv = 0F;
+        breathLatch = false;
+        breathSeenTicks = 0;
+        GlitchPort.reset();
+        Arrays.fill(GLITCH_GAIN, 0F);
+        lastMode = 0;
+        topWasOn = false;
+        topTailTicks = 0;
+        heavyVol = 0F;
+        proxVol = 0F;
+        noEntityRate = 0F;
+        lastBlip = -1;
+        flash = 0F;
+        deathPhase = 0;
+        deathBlackTicks = 0;
+        syncMirrors();
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
+
+        // a NEW player object after a death = the respawn: everything starts from zero (no leftover sanity, no dead loops)
+        if (mc.player != lastPlayer) {
+            boolean respawned = lastPlayer != null && mc.player != null && diedSeen;
+            lastPlayer = mc.player;
+            if (respawned) newLife(mc);
+            diedSeen = false;
+        }
+        if (mc.player != null && (mc.player.isDeadOrDying() || deathPhase >= 2)) diedSeen = true;
 
         boolean cam = mc.player != null && mc.level != null && CameraHud.active();
 
@@ -425,29 +472,7 @@ public class CameraEffects {
         if (jumpCooldown > 0) jumpCooldown--;
 
         if (mc.player == null || mc.level == null) {
-            INTENSITY.kill(0F);
-            HUD.kill(0F);
-            FOV.kill(0F);
-            HEAVY.kill(0F);
-            MID.kill(0F);
-            PROX.kill(0F);
-            Arrays.fill(SHAKE_DELAY, 0F);
-            sanity = 0F;
-            rawSanity = 0F;
-            seenNow = false;
-            seenGate = 0F;
-            heldDist = 1.0E9D;
-            swayGate = 0F;
-            swayPeak = SWAY_PEAK_MIN;
-            holdPrevSanity = 0F;
-            blurLevel = 0F;
-            heavyWait = 0;
-            heavyLatched = false;
-            breathEnv = 0F;
-            breathLatch = false;
-            breathSeenTicks = 0;
-            GlitchPort.reset();
-            syncMirrors();
+            resetState();
             return;
         }
 
@@ -468,6 +493,7 @@ public class CameraEffects {
             if (dn != null) dp = dn.intValue();
         }
         deathPhase = dp;
+        if (dp >= 1) deathSceneSeen = true;
         // watcher mode (/slender watch): the Slenderman mod sends aggression -1. No noise, no bend, no breathing for him,
         // only the short glitch when he vanishes (see the blip below).
         boolean watcher = false;
@@ -491,6 +517,8 @@ public class CameraEffects {
             checkTeleport(mc, sl, dist, cam && !watcher);
         } else {
             lastId = null;
+            // the death scene is over and he is gone: the sanity is back to normal AT ONCE (it must not fade away slowly after the respawn)
+            if (deathSceneSeen) newLife(mc);
             // he is not on the client (parked far away): the sanity keeps coming back at the server speed
             if (noEntityRate <= 0F) noEntityRate = rawSanity / ((10F + 5F * rawSanity) * 20F / 1.4F);   // same speed as on the server
             rawSanity = Math.max(0F, rawSanity - noEntityRate);
@@ -833,18 +861,56 @@ public class CameraEffects {
     static boolean needsStart(SoundManager sm, SoundInstance inst) {
         if (inst == null) return true;
         if (inst instanceof AbstractTickableSoundInstance t && t.isStopped()) return true;
+        // A loop with no entry in STARTED (the list was trimmed) is NOT "never started": it is an old one. The old code returned
+        // false here, so a loop that was muted behind the retry menu (or killed by a death scene) stayed dead until the game was restarted.
         Long started = STARTED.get(inst);
-        if (started == null) return false;
-        if (System.currentTimeMillis() - started < 600L) return false;   // it has just been started: give the engine time
+        if (started != null && System.currentTimeMillis() - started < 600L) return false;   // it has just been started: give the engine time
         if (sm.isActive(inst)) return false;
         sm.stop(inst);
         return true;
     }
 
     static void startLoop(SoundManager sm, SoundInstance inst) {
-        if (STARTED.size() > 64) STARTED.clear();
+        if (STARTED.size() > 64) {
+            // forget only the loops that are over; the live ones keep their entry
+            STARTED.keySet().removeIf(i -> i instanceof AbstractTickableSoundInstance t && t.isStopped());
+            if (STARTED.size() > 64) STARTED.clear();
+        }
         STARTED.put(inst, System.currentTimeMillis());
         sm.play(inst);
+    }
+
+    // ------------------------------------------------------------------------------------------
+    //  A NEW LIFE: after a death everything of the camera starts from zero, at once
+    // ------------------------------------------------------------------------------------------
+
+    private static net.minecraft.world.entity.player.Player lastPlayer;
+    private static boolean diedSeen, deathSceneSeen;
+
+    /** stops every loop and every piece of sound of this mod and forgets them (a fresh one is started when it is needed). */
+    private static void stopOwnSounds(Minecraft mc) {
+        try {
+            SoundManager sm = mc.getSoundManager();
+            if (breathingLoop != null) sm.stop(breathingLoop);
+            breathingLoop = null;
+            for (int i = 0; i < GLITCH.length; i++) {
+                if (GLITCH[i] != null) sm.stop(GLITCH[i]);
+                GLITCH[i] = null;
+            }
+            for (TickSound t : ACTIVE_TICKS) sm.stop(t.inst);
+            ACTIVE_TICKS.clear();
+            GlitchPort.killSounds(sm);
+        } catch (Throwable ignored) {
+        }
+        STARTED.clear();
+    }
+
+    /** the player is alive again (or the Slenderman of the death scene is gone): no sanity loss, no glitch, no sound is left over. */
+    private static void newLife(Minecraft mc) {
+        stopOwnSounds(mc);
+        resetState();
+        deathSceneSeen = false;
+        diedSeen = false;
     }
 
     private static SoundEvent glitchEvent(int layer) {

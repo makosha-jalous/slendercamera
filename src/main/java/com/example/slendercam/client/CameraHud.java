@@ -86,6 +86,14 @@ public class CameraHud {
     private static BufferBuilder qb;
     private static Matrix4f qm;
 
+    // ---- the pixel-art elements are drawn UNBENT into a bigger buffer first (capture), then that picture is bent by a net of quads with
+    // smooth (linear) filtering: every cell keeps its proportions, the edges are soft, nothing is rounded to screen pixels after the bend.
+    private static boolean capture;
+    private static boolean overlayOk = true;
+    private static RenderTarget overlay;
+    private static final int OVERLAY_SS = 2;                 // the buffer is 2 x 2 times bigger than the screen (a clean 2:1 smoothing)
+    private static final float OVERLAY_CELL = 6F;            // cell of the bending net, reference pixels
+
     // ---- frame outline points
     private static final int MAXP = 1400;
     private static final float[] FX = new float[MAXP], FY = new float[MAXP];
@@ -180,14 +188,21 @@ public class CameraHud {
         beginQuads(ps);
         snapVtx = false;
         drawFrameLine(dpr);
-        snapVtx = true;                       // the pixel-art elements: crisp, even cells on whole screen pixels
-        drawBattery();
-        drawTopBar(refW, zoom);
-        drawRec(refW, blinkOn);
-        drawTimer(refW);
-        drawCross(refW);
-        snapVtx = false;
         endQuads();
+
+        // the pixel-art elements (battery, bar, REC, timer, cross): drawn calm into a bigger buffer, then bent smoothly as one picture
+        if (!drawPixelArt(ps, w, h, refW, zoom, blinkOn)) {
+            // fallback (no extra buffer possible): the old way, every corner on a whole screen pixel
+            beginQuads(ps);
+            snapVtx = true;
+            drawBattery();
+            drawTopBar(refW, zoom);
+            drawRec(refW, blinkOn);
+            drawTimer(refW);
+            drawCross(refW);
+            snapVtx = false;
+            endQuads();
+        }
 
         ps.popPose();
     }
@@ -376,6 +391,90 @@ public class CameraHud {
         }
     }
 
+    /**
+     * The pixel-art elements are drawn WITHOUT any bending into a buffer twice as big as the screen, and then that picture is laid
+     * over the screen as a net of small quads whose corners are moved by the same warp + lens + fisheye as everything else (linear
+     * filtering). So the cells keep their proportions and their edges are smooth instead of jumping from pixel to pixel.
+     * Returns false when it cannot be done (the caller then draws the old way).
+     */
+    private static boolean drawPixelArt(PoseStack ps, int w, int h, int refW, float zoom, boolean blinkOn) {
+        if (!overlayOk) return false;
+        Minecraft mc = Minecraft.getInstance();
+        RenderTarget main = mc.getMainRenderTarget();
+        try {
+            int tw = main.width * OVERLAY_SS, th = main.height * OVERLAY_SS;
+            if (overlay == null) {
+                overlay = new TextureTarget(tw, th, false, Minecraft.ON_OSX);
+                overlay.setFilterMode(GL11.GL_LINEAR);
+                overlay.setClearColor(0F, 0F, 0F, 0F);
+            } else if (overlay.width != tw || overlay.height != th) {
+                overlay.resize(tw, th, Minecraft.ON_OSX);
+            }
+            overlay.setClearColor(0F, 0F, 0F, 0F);
+            overlay.clear(Minecraft.ON_OSX);
+            overlay.bindWrite(true);
+            capture = true;
+            snapVtx = false;
+            try {
+                beginQuads(ps);
+                drawBattery();
+                drawTopBar(refW, zoom);
+                drawRec(refW, blinkOn);
+                drawTimer(refW);
+                drawCross(refW);
+                endQuads();
+            } finally {
+                capture = false;
+                main.bindWrite(true);
+            }
+
+            // the net: every corner goes through warp + lens + fisheye, the picture is read at the calm place of that corner
+            RenderSystem.enableBlend();
+            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);   // the buffer holds premultiplied colours
+            RenderSystem.disableCull();
+            RenderSystem.setShader(GameRenderer::getPositionTexShader);
+            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+            RenderSystem.setShaderTexture(0, overlay.getColorTextureId());
+            Matrix4f m = ps.last().pose();
+            float s = h / (float) REF_H;
+            int cols = Math.max(1, (int) Math.ceil(refW / OVERLAY_CELL));
+            int rows = Math.max(1, (int) Math.ceil(REF_H / OVERLAY_CELL));
+            BufferBuilder b = Tesselator.getInstance().getBuilder();
+            b.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+            for (int j = 0; j < rows; j++) {
+                float ya = REF_H * (float) j / rows, yb = REF_H * (float) (j + 1) / rows;
+                for (int i = 0; i < cols; i++) {
+                    float xa = refW * (float) i / cols, xb = refW * (float) (i + 1) / cols;
+                    netVertex(b, m, xa, ya, s, w, h);
+                    netVertex(b, m, xa, yb, s, w, h);
+                    netVertex(b, m, xb, yb, s, w, h);
+                    netVertex(b, m, xb, ya, s, w, h);
+                }
+            }
+            BufferUploader.drawWithShader(b.end());
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableBlend();
+            return true;
+        } catch (Throwable t) {
+            // never break the game because of a graphics detail: from now on the old way is used
+            overlayOk = false;
+            capture = false;
+            try { if (qb != null) qb.end(); } catch (Throwable ignored) { }
+            qb = null;
+            qm = null;
+            try { main.bindWrite(true); } catch (Throwable ignored) { }
+            RenderSystem.defaultBlendFunc();
+            return false;
+        }
+    }
+
+    private static void netVertex(BufferBuilder b, Matrix4f m, float rx, float ry, float s, int w, int h) {
+        warp(rx, ry, TMP_A);
+        bend(TMP_A[0], TMP_A[1], TMP_D);
+        b.vertex(m, TMP_D[0], TMP_D[1], 0F).uv(rx * s / w, 1F - ry * s / h).endVertex();
+    }
+
     private static void sceneVertex(BufferBuilder b, Matrix4f m, float rx, float ry, int refW) {
         warp(rx, ry, TMP_C);
         float px = rx + (TMP_C[0] - rx) * SCENE_BEND;
@@ -461,7 +560,8 @@ public class CameraHud {
         qm = null;
     }
 
-    private static void vtx(float x, float y, int argb) {
+    /** the lens and the fisheye of a point that already went through warp(); the result is written to out. */
+    private static void bend(float x, float y, float[] out) {
         if (LENS > 0F || LENS_H != 0F) {
             float cx = (restL + restR) * 0.5F, cy = (restT + restB) * 0.5F;
             float hx = Math.max(1F, (restR - restL) * 0.5F), hy = Math.max(1F, (restB - restT) * 0.5F);
@@ -471,8 +571,16 @@ public class CameraHud {
             y = cy + (y - cy) * (1F + LENS_H * (1F - dx * dx));
         }
         fishOffset(x, y, curRefW, TMP_B);
-        x += TMP_B[0];
-        y += TMP_B[1];
+        out[0] = x + TMP_B[0];
+        out[1] = y + TMP_B[1];
+    }
+
+    private static final float[] TMP_D = new float[2];
+
+    private static void vtx(float x, float y, int argb) {
+        bend(x, y, TMP_D);
+        x = TMP_D[0];
+        y = TMP_D[1];
         if (snapVtx) {
             x = Math.round(x * curDpr) / curDpr;
             y = Math.round(y * curDpr) / curDpr;
@@ -484,6 +592,15 @@ public class CameraHud {
 
     /** A filled rectangle that is cut into small cells; every cell corner goes through warp(). */
     private static void wRect(float x0, float y0, float x1, float y1, int argb) {
+        if (capture) {
+            // not bent here: the whole picture of the elements is bent later, as one image
+            int r = (argb >> 16) & 255, g = (argb >> 8) & 255, bl = argb & 255, a = (argb >>> 24) & 255;
+            qb.vertex(qm, x0, y0, 0F).color(r, g, bl, a).endVertex();
+            qb.vertex(qm, x0, y1, 0F).color(r, g, bl, a).endVertex();
+            qb.vertex(qm, x1, y1, 0F).color(r, g, bl, a).endVertex();
+            qb.vertex(qm, x1, y0, 0F).color(r, g, bl, a).endVertex();
+            return;
+        }
         int nx = Math.max(1, (int) Math.ceil((x1 - x0) / CELL));
         int ny = Math.max(1, (int) Math.ceil((y1 - y0) / CELL));
         for (int j = 0; j < ny; j++) {

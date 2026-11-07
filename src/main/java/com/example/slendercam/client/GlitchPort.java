@@ -252,6 +252,16 @@ final class GlitchPort {
         }
     }
 
+    /** a new life: every loop of the glitch is stopped and forgotten (fresh ones start when the dice need them). */
+    static void killSounds(SoundManager sm) {
+        if (light != null) sm.stop(light);
+        if (heavy != null) sm.stop(heavy);
+        if (glitchLoop != null) sm.stop(glitchLoop);
+        if (mediumInst != null) sm.stop(mediumInst);
+        if (glitchInst != null) sm.stop(glitchInst);
+        light = null; heavy = null; glitchLoop = null; mediumInst = null; glitchInst = null;
+    }
+
     static void tickSounds(Minecraft mc) {
         SoundManager sm = mc.getSoundManager();
 
