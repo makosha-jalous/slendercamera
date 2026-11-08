@@ -311,55 +311,85 @@ final class GlitchPort {
         if (glitchInst != null) sm.stop(glitchInst);
         if (medOrig != null) sm.stop(medOrig);
         if (clip != null) sm.stop(clip);
-        medOrig = null; clip = null;
+        if (varClip != null) sm.stop(varClip);
+        medOrig = null; clip = null; varClip = null; varName = null;
         light = null; heavy = null; glitchLoop = null; mediumInst = null; glitchInst = null;
     }
 
     private static GateLoop medOrig;
-    private static GlitchClip clip;
+    private static GlitchClip clip;        // plain staticglitch (original formula), from GLITCH_FROM_LOSS
+    private static GlitchClip varClip;     // staticglitch / 2 / 3 at the speed x1..x4 (from 65 %)
+    private static String varName;
     private static final String[] CLIPS = {"static_glitch_orig", "static_glitch_2", "static_glitch_3"};
+    /** the group of the pitched clips starts from this loss */
+    static final float VARIANT_FROM_LOSS = 65F;
 
-    /** one clip of the Static Glitch group (staticglitch, 2, 3 ...): plays once, volume 0.5, the next one takes over when it is over. */
+    /** one clip of the Static Glitch layers. Volume 0.5. The plain one plays once (the original restarts it), the group one loops while it is chosen. */
     private static final class GlitchClip extends AbstractTickableSoundInstance {
-        GlitchClip(String file) {
+        GlitchClip(String file, boolean loop) {
             super(event(file), SoundSource.MASTER, RandomSource.create());
-            this.looping = false; this.delay = 0;
+            this.looping = loop; this.delay = 0;
             this.volume = Math.max(0.0001F, 0.5F * GLITCH_SCALE * CameraEffects.MASTER_VOLUME);
             this.relative = true; this.attenuation = SoundInstance.Attenuation.NONE;
         }
 
         @Override public void tick() {
-            if (glitchIntensity <= GLITCH_FROM_LOSS && glitchIntensity <= 0F) this.stop();
+            if (glitchIntensity <= 0F) this.stop();
         }
     }
 
-    /** the original's sound layers: san1 light, san2 medium, san3 heavy (all by the dice of each step) + the Static Glitch group. */
+    /** which clip and which speed (tone and tempo together: x1, x2, x3, x4 - the pitched files are made from the originals). Higher loss -> faster ones are possible. */
+    private static String drawVariant() {
+        int maxF = Mth.clamp(1 + (int) ((glitchIntensity - 60F) / 10F), 1, 4);
+        for (int tries = 0; tries < 8; tries++) {
+            String base = CLIPS[RNG.nextInt(CLIPS.length)];
+            int f = 1 + RNG.nextInt(maxF);
+            if (f == 1 && base.equals(CLIPS[0])) continue;         // plain staticglitch x1 is the other layer
+            return f == 1 ? base : base + "_x" + f;
+        }
+        return CLIPS[1];
+    }
+
+    /** the original's sound layers: san1 light, san2 medium, san3 heavy (all by the dice of each step) + the Static Glitch layers. */
     private static void tickSoundsOriginal(Minecraft mc) {
         SoundManager sm = mc.getSoundManager();
         drainAverages();
         boolean cut = revertSinceTick;
         revertSinceTick = false;
 
-        if (glitchIntensity <= 0F) {
-            if (clip != null) { sm.stop(clip); clip = null; }
-        }
         if (glitchIntensity > 0F) {
             if (CameraEffects.needsStart(sm, light)) { light = new GateLoop(1, "static_light_full"); CameraEffects.startLoop(sm, light); }
             if (glitchIntensity > 30F && CameraEffects.needsStart(sm, medOrig)) { medOrig = new GateLoop(2, "static_medium_full"); CameraEffects.startLoop(sm, medOrig); }
             if (glitchIntensity > 60F && CameraEffects.needsStart(sm, heavy)) { heavy = new GateLoop(3, "static_heavy_full"); CameraEffects.startLoop(sm, heavy); }
         }
 
-        // Static Glitch group: every Revert cuts the clip; started again (random clip, from the beginning) while the dice say Apply
+        // 1) plain staticglitch, the ORIGINAL formula: volume 0.5; Apply starts it from the beginning when it is not playing, every Revert cuts it
         if (glitchIntensity > 0F && glitchIntensity >= GLITCH_FROM_LOSS && GLITCH_SCALE > 0F) {
             boolean playing = clip != null && !CameraEffects.needsStart(sm, clip);
             if (cut && playing) { sm.stop(clip); clip = null; playing = false; }
-            else if (playing && RNG.nextFloat() < CLIP_SWITCH_CHANCE) { sm.stop(clip); clip = null; playing = false; }   // the clips interrupt each other
             if (!playing && diceOn) {
-                clip = new GlitchClip(CLIPS[RNG.nextInt(CLIPS.length)]);
+                clip = new GlitchClip(CLIPS[0], false);
                 CameraEffects.startLoop(sm, clip);
             }
         } else if (clip != null) {
             sm.stop(clip); clip = null;
+        }
+
+        // 2) staticglitch / 2 / 3 at x1..x4, from 65 %: while he is in view the chosen one keeps playing;
+        //    when we look away they take each other over with a small chance (the new one cuts the old one)
+        if (glitchIntensity >= VARIANT_FROM_LOSS && GLITCH_SCALE > 0F) {
+            boolean playing = varClip != null && !CameraEffects.needsStart(sm, varClip);
+            if (playing && !inSeen && RNG.nextFloat() < CLIP_SWITCH_CHANCE) {
+                sm.stop(varClip); varClip = null; playing = false; varName = null;
+            }
+            if (!playing) {
+                if (varName == null) varName = drawVariant();
+                varClip = new GlitchClip(varName, true);
+                CameraEffects.startLoop(sm, varClip);
+            }
+        } else {
+            if (varClip != null) { sm.stop(varClip); varClip = null; }
+            varName = null;
         }
     }
 

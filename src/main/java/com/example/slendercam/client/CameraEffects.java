@@ -535,9 +535,6 @@ public class CameraEffects {
                     lastBlip = b;
                     if (cam && dist < 200.0D) {
                         blipEndMs = System.currentTimeMillis() + 60L;
-                        // one short piece of the static glitch (glitch_short = pieces of staticglitch)
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SlenderCamMod.GLITCH_SHORT.get(),
-                                0.95F + HUD_RNG.nextFloat() * 0.1F, 0.9F));
                         newPose(1.0F);
                     }
                 }
