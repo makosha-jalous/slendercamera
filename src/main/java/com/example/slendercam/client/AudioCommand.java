@@ -17,12 +17,18 @@ public final class AudioCommand {
     public static void register(RegisterClientCommandsEvent e) {
         e.getDispatcher().register(Commands.literal("camaudio")
             .then(Commands.argument("mode", StringArgumentType.word())
-                .suggests((c, b) -> { b.suggest("original"); b.suggest("old"); return b.buildFuture(); })
+                .suggests((c, b) -> { b.suggest("original"); b.suggest("old"); b.suggest("fast"); b.suggest("tick"); return b.buildFuture(); })
                 .executes(c -> {
                     String m = StringArgumentType.getString(c, "mode");
+                    if (m.equalsIgnoreCase("fast") || m.equalsIgnoreCase("tick")) {
+                        boolean f = m.equalsIgnoreCase("fast");
+                        GlitchPort.setFastAudio(f);
+                        c.getSource().sendSuccess(Component.literal("camera sound volume: " + (f ? "every 20 ms" + (SoundFast.working() ? "" : " (NOT WORKING - per tick)") : "per game tick (50 ms)")), false);
+                        return 1;
+                    }
                     boolean on = m.equalsIgnoreCase("original");
                     if (!on && !m.equalsIgnoreCase("old")) {
-                        c.getSource().sendFailure(Component.literal("/camaudio original  |  /camaudio old"));
+                        c.getSource().sendFailure(Component.literal("/camaudio original | old | fast | tick"));
                         return 0;
                     }
                     GlitchPort.setOriginalAudio(on);

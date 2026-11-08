@@ -121,6 +121,19 @@ final class GlitchPort {
             n++;
         }
         if (acc >= STEP) acc = 0F;
+        if (n > 0 && fastNow()) fastPush();
+        revertInBatch = false;
+    }
+
+    /** every 20 ms step: the volumes of the loops and the cut / start of the plain staticglitch, at once and not at the next game tick. */
+    private static void fastPush() {
+        Minecraft mc = Minecraft.getInstance();
+        SoundManager sm = mc.getSoundManager();
+        float mv = CameraEffects.MASTER_VOLUME;
+        if (light != null && glitchIntensity > 0F) SoundFast.push(sm, light, volG * LIGHT_VOLUME * mv);
+        if (medOrig != null && glitchIntensity > 30F) SoundFast.push(sm, medOrig, vol2 * MEDIUM_VOLUME * mv);
+        if (heavy != null && glitchIntensity > 60F) SoundFast.push(sm, heavy, vol3 * HEAVY_VOLUME * mv);
+        if (clip != null && revertInBatch && !diceOn) { sm.stop(clip); clip = null; }
     }
 
     // ------------------------------------------------------------------------------------------
@@ -167,9 +180,12 @@ final class GlitchPort {
         soundVolume();
     }
 
+    private static boolean revertInBatch;
+
     private static void revert() {
         diceOn = false;
         revertSinceTick = true;
+        revertInBatch = true;
         chroma = VIGNETTE_CACHE;
         grainMax = NOISE_CACHE;
         scratchMax = SCRATCH_CACHE;
@@ -243,6 +259,11 @@ final class GlitchPort {
     static final float CLIP_SWITCH_CHANCE = 0.05F;
     /** forced glitch (GlitchEffect) on a teleport of Slenderman; false = not used (as in our old version). */
     static final boolean TELEPORT_FORCES_GLITCH = false;
+    /** true = the volume of the layers is set every 20 ms step (SoundFast); false = the average once per game tick. Switch in the game: /camaudio fast | tick */
+    static boolean FAST_AUDIO = true;
+
+    static void setFastAudio(boolean on) { FAST_AUDIO = on; SoundFast.forget(); }
+    static boolean fastNow() { return ORIGINAL_AUDIO && FAST_AUDIO && SoundFast.working(); }
 
     static void setOriginalAudio(boolean on) {
         ORIGINAL_AUDIO = on;
@@ -285,13 +306,13 @@ final class GlitchPort {
             if (kind == 1) {
                 if (glitchIntensity <= 0F) { this.stop(); return; }
                 float level = Math.max(CameraEffects.sanity(), 0.05F);
-                v = ORIGINAL_AUDIO ? LIGHT_VOLUME * avgL : (diceOn ? LIGHT_VOLUME * (0.55F + 0.45F * level) : 0F);
+                v = ORIGINAL_AUDIO ? LIGHT_VOLUME * (fastNow() ? volG : avgL) : (diceOn ? LIGHT_VOLUME * (0.55F + 0.45F * level) : 0F);
             } else if (kind == 2) {
                 if (glitchIntensity <= 30F) { this.stop(); return; }
-                v = (ORIGINAL_AUDIO ? avg2 : vol2) * MEDIUM_VOLUME;
+                v = (ORIGINAL_AUDIO ? (fastNow() ? vol2 : avg2) : vol2) * MEDIUM_VOLUME;
             } else if (kind == 3) {
                 if (glitchIntensity <= 60F) { this.stop(); return; }
-                v = (ORIGINAL_AUDIO ? avg3 : vol3) * HEAVY_VOLUME;
+                v = (ORIGINAL_AUDIO ? (fastNow() ? vol3 : avg3) : vol3) * HEAVY_VOLUME;
             } else {
                 // static glitch: from 65 %; its own chance (35 % at 65 %, 100 % from 70 %) AND the dice of the step
                 if (glitchIntensity <= 65F) { this.stop(); return; }
@@ -304,6 +325,7 @@ final class GlitchPort {
 
     /** a new life: every loop of the glitch is stopped and forgotten (fresh ones start when the dice need them). */
     static void killSounds(SoundManager sm) {
+        SoundFast.forget();
         if (light != null) sm.stop(light);
         if (heavy != null) sm.stop(heavy);
         if (glitchLoop != null) sm.stop(glitchLoop);
