@@ -127,7 +127,23 @@ final class GlitchPort {
     //  the original, step by step
     // ------------------------------------------------------------------------------------------
 
+    // ---- GlitchEffect(duration, intensity) of the original: a forced glitch ----
+    private static int forcedSteps;
+    private static float forcedIntensity;
+
+    /** GlitchEffect(duration, intensity): for the given seconds every step is an Apply with that intensity, then intensity 0 and a Revert. */
+    static void force(float seconds, float intensity) {
+        forcedSteps = Math.max(0, Math.round(seconds / STEP));
+        forcedIntensity = Mth.clamp(intensity, 0F, 100F);
+    }
+
     private static void fixedUpdate() {
+        if (forcedSteps > 0) {
+            forcedSteps--;
+            glitchIntensity = forcedIntensity;
+            if (forcedSteps == 0) { glitchIntensity = 0F; revert(); } else apply();
+            return;
+        }
         glitchIntensity = inLoss;     // glitchDuration == 0 -> glitchIntensity = 100 - Sanity
 
         // scared (breathing): jumps up to I / 100, otherwise falls by 0.01 per step. (The original also checks !view.lost here;
@@ -193,10 +209,44 @@ final class GlitchPort {
     }
 
     private static void mixer(float a, float b, float c, float g) {
-        // san1 is not stored: the static light keeps its own volume formula and only follows the dice (diceOn)
+        // san1 is not stored: in the old mode the static light keeps its own volume formula and only follows the dice (diceOn)
         vol2 = Mth.clamp(b, 0F, 1F);
         vol3 = Mth.clamp(c, 0F, 1F);
         volG = Mth.clamp(g, 0F, 1F);
+        // every step of 0.02 s is added up: the sound engine only listens once per game tick (0.05 s), so it gets the AVERAGE of
+        // the steps in between (2-3 steps) - a cut that lasted one step is a partly lowered volume, not nothing at all
+        sumL += ORIGINAL_SAN1_BUG ? volG : Mth.clamp(a, 0F, 1F);
+        sum2 += vol2; sum3 += vol3; sumN++;
+    }
+
+    private static float sumL, sum2, sum3;
+    private static int sumN;
+    private static float avgL, avg2, avg3;
+
+    private static void drainAverages() {
+        if (sumN > 0) {
+            avgL = sumL / sumN; avg2 = sum2 / sumN; avg3 = sum3 / sumN;
+        }
+        sumL = 0F; sum2 = 0F; sum3 = 0F; sumN = 0;
+    }
+
+    // ------------------------------------------------------------------------------------------
+    //  THE SWITCH: true = the sound layers as in the original, false = our previous setting (as it was before)
+    //  In the game:  /camaudio original   and   /camaudio old
+    // ------------------------------------------------------------------------------------------
+    static boolean ORIGINAL_AUDIO = true;
+    /** The original's Mixer has a bug: san1 = clamp01(staticglitch), so Static Light is a constant 0.5 on every Apply (0 on Revert) and does NOT grow with the loss. false = it grows with I/100 as the code was meant. */
+    static final boolean ORIGINAL_SAN1_BUG = true;
+    /** From which loss the Static Glitch group sounds. The original code says 0 (right away, volume 0.5), your ear says only at high loss. */
+    static final float GLITCH_FROM_LOSS = 60F;
+    /** chance per game tick that a playing Static Glitch clip is cut by the next one (the clips interrupt each other). */
+    static final float CLIP_SWITCH_CHANCE = 0.05F;
+    /** forced glitch (GlitchEffect) on a teleport of Slenderman; false = not used (as in our old version). */
+    static final boolean TELEPORT_FORCES_GLITCH = false;
+
+    static void setOriginalAudio(boolean on) {
+        ORIGINAL_AUDIO = on;
+        killSounds(Minecraft.getInstance().getSoundManager());   // fresh loops of the chosen mode start at the next tick
     }
 
     // ------------------------------------------------------------------------------------------
@@ -235,13 +285,13 @@ final class GlitchPort {
             if (kind == 1) {
                 if (glitchIntensity <= 0F) { this.stop(); return; }
                 float level = Math.max(CameraEffects.sanity(), 0.05F);
-                v = diceOn ? LIGHT_VOLUME * (0.55F + 0.45F * level) : 0F;
+                v = ORIGINAL_AUDIO ? LIGHT_VOLUME * avgL : (diceOn ? LIGHT_VOLUME * (0.55F + 0.45F * level) : 0F);
             } else if (kind == 2) {
                 if (glitchIntensity <= 30F) { this.stop(); return; }
-                v = vol2 * MEDIUM_VOLUME;
+                v = (ORIGINAL_AUDIO ? avg2 : vol2) * MEDIUM_VOLUME;
             } else if (kind == 3) {
                 if (glitchIntensity <= 60F) { this.stop(); return; }
-                v = vol3 * HEAVY_VOLUME;
+                v = (ORIGINAL_AUDIO ? avg3 : vol3) * HEAVY_VOLUME;
             } else {
                 // static glitch: from 65 %; its own chance (35 % at 65 %, 100 % from 70 %) AND the dice of the step
                 if (glitchIntensity <= 65F) { this.stop(); return; }
@@ -259,10 +309,62 @@ final class GlitchPort {
         if (glitchLoop != null) sm.stop(glitchLoop);
         if (mediumInst != null) sm.stop(mediumInst);
         if (glitchInst != null) sm.stop(glitchInst);
+        if (medOrig != null) sm.stop(medOrig);
+        if (clip != null) sm.stop(clip);
+        medOrig = null; clip = null;
         light = null; heavy = null; glitchLoop = null; mediumInst = null; glitchInst = null;
     }
 
+    private static GateLoop medOrig;
+    private static GlitchClip clip;
+    private static final String[] CLIPS = {"static_glitch_orig", "static_glitch_2", "static_glitch_3"};
+
+    /** one clip of the Static Glitch group (staticglitch, 2, 3 ...): plays once, volume 0.5, the next one takes over when it is over. */
+    private static final class GlitchClip extends AbstractTickableSoundInstance {
+        GlitchClip(String file) {
+            super(event(file), SoundSource.MASTER, RandomSource.create());
+            this.looping = false; this.delay = 0;
+            this.volume = Math.max(0.0001F, 0.5F * GLITCH_SCALE * CameraEffects.MASTER_VOLUME);
+            this.relative = true; this.attenuation = SoundInstance.Attenuation.NONE;
+        }
+
+        @Override public void tick() {
+            if (glitchIntensity <= GLITCH_FROM_LOSS && glitchIntensity <= 0F) this.stop();
+        }
+    }
+
+    /** the original's sound layers: san1 light, san2 medium, san3 heavy (all by the dice of each step) + the Static Glitch group. */
+    private static void tickSoundsOriginal(Minecraft mc) {
+        SoundManager sm = mc.getSoundManager();
+        drainAverages();
+        boolean cut = revertSinceTick;
+        revertSinceTick = false;
+
+        if (glitchIntensity <= 0F) {
+            if (clip != null) { sm.stop(clip); clip = null; }
+        }
+        if (glitchIntensity > 0F) {
+            if (CameraEffects.needsStart(sm, light)) { light = new GateLoop(1, "static_light_full"); CameraEffects.startLoop(sm, light); }
+            if (glitchIntensity > 30F && CameraEffects.needsStart(sm, medOrig)) { medOrig = new GateLoop(2, "static_medium_full"); CameraEffects.startLoop(sm, medOrig); }
+            if (glitchIntensity > 60F && CameraEffects.needsStart(sm, heavy)) { heavy = new GateLoop(3, "static_heavy_full"); CameraEffects.startLoop(sm, heavy); }
+        }
+
+        // Static Glitch group: every Revert cuts the clip; started again (random clip, from the beginning) while the dice say Apply
+        if (glitchIntensity > 0F && glitchIntensity >= GLITCH_FROM_LOSS && GLITCH_SCALE > 0F) {
+            boolean playing = clip != null && !CameraEffects.needsStart(sm, clip);
+            if (cut && playing) { sm.stop(clip); clip = null; playing = false; }
+            else if (playing && RNG.nextFloat() < CLIP_SWITCH_CHANCE) { sm.stop(clip); clip = null; playing = false; }   // the clips interrupt each other
+            if (!playing && diceOn) {
+                clip = new GlitchClip(CLIPS[RNG.nextInt(CLIPS.length)]);
+                CameraEffects.startLoop(sm, clip);
+            }
+        } else if (clip != null) {
+            sm.stop(clip); clip = null;
+        }
+    }
+
     static void tickSounds(Minecraft mc) {
+        if (ORIGINAL_AUDIO) { tickSoundsOriginal(mc); return; }
         SoundManager sm = mc.getSoundManager();
 
         if (glitchIntensity > 0F) {

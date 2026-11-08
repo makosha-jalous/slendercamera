@@ -704,6 +704,7 @@ public class CameraEffects {
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportGlitchEndMs = System.currentTimeMillis() + TELEPORT_GLITCH_MS + HUD_RNG.nextInt(60);
+        if (GlitchPort.TELEPORT_FORCES_GLITCH) GlitchPort.force(TELEPORT_GLITCH_MS / 1000F, 70F);
         mc.getSoundManager().play(SimpleSoundInstance.forUI(SlenderCamMod.TELEPORT.get(), 1.0F, 1.0F));
     }
 
