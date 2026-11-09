@@ -77,7 +77,8 @@ public class CameraEffects {
     private static final float RISE = 0.08F;
     static final float MASTER_VOLUME = 0.9F;
 
-    private static final double SEEN_RANGE = 80.0D;
+    /** how far the viewfinder notices him (blocks) when he is NOT in watcher mode: twice the old 80. (His client tracking range is 160 blocks: more cannot be seen.) */
+    private static final double SEEN_RANGE = 160.0D;
     private static final double SEEN_COS = 0.55D;
     private static final float SEEN_SHAKE = 0.25F;
 
@@ -535,6 +536,7 @@ public class CameraEffects {
                     lastBlip = b;
                     if (cam && dist < 200.0D) {
                         blipEndMs = System.currentTimeMillis() + 60L;
+                        playBlip(mc);
                         newPose(1.0F);
                     }
                 }
@@ -636,7 +638,9 @@ public class CameraEffects {
         GlitchPort.setInputs(cam ? sanity * 100F : 0F, seen, deathPhase >= 1);
         GlitchPort.tickSounds(mc);
         manageBreathing(mc);
-        manageGlitchLayers(mc, near);      // the OLD staticglitch 1..4 (slendercam folder), as before
+        // the OLD staticglitch 1..4 (slendercam folder) play ONLY in the old mode (/camaudio old); in the original mode they are silent
+        if (GlitchPort.ORIGINAL_AUDIO) stopOldGlitchLayers(mc);
+        else manageGlitchLayers(mc, near);
     }
 
     private static void syncMirrors() {
@@ -769,6 +773,7 @@ public class CameraEffects {
     public static void onRenderTick(TickEvent.RenderTickEvent e) {
         if (e.phase != TickEvent.Phase.START) return;
         stopFinishedTicks(System.currentTimeMillis());
+        cutBlip(Minecraft.getInstance());
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.level != null) GlitchPort.advance(System.nanoTime(), mc.isPaused());   // 50 steps a second like FixedUpdate
     }
@@ -909,6 +914,35 @@ public class CameraEffects {
         resetState();
         deathSceneSeen = false;
         diedSeen = false;
+    }
+
+    private static void stopOldGlitchLayers(Minecraft mc) {
+        SoundManager sm = mc.getSoundManager();
+        for (int i = 0; i < GLITCH.length; i++) {
+            if (GLITCH[i] != null) { sm.stop(GLITCH[i]); GLITCH[i] = null; }
+            if (i < GLITCH_GAIN.length) GLITCH_GAIN[i] = 0F;
+        }
+    }
+
+    private static final String[] BLIP_FILES = {"static_glitch_orig", "static_glitch_2"};
+    private static net.minecraft.client.resources.sounds.SoundInstance blipInst;
+
+    /** the short glitch of the watcher: a ready file (staticglitch or staticglitch 2) starts and is cut after 60 ms (like Apply / Revert of the glitch). */
+    private static void playBlip(Minecraft mc) {
+        SoundManager sm = mc.getSoundManager();
+        if (blipInst != null) sm.stop(blipInst);
+        net.minecraft.sounds.SoundEvent ev = new net.minecraft.sounds.SoundEvent(
+                new net.minecraft.resources.ResourceLocation("slendercamfx", BLIP_FILES[HUD_RNG.nextInt(BLIP_FILES.length)]));
+        blipInst = net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(ev, 1.0F, MASTER_VOLUME);
+        sm.play(blipInst);
+    }
+
+    /** every frame: the short glitch is cut when its 60 ms are over. */
+    private static void cutBlip(Minecraft mc) {
+        if (blipInst != null && System.currentTimeMillis() >= blipEndMs) {
+            mc.getSoundManager().stop(blipInst);
+            blipInst = null;
+        }
     }
 
     private static SoundEvent glitchEvent(int layer) {

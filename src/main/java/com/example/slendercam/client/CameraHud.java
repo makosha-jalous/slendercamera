@@ -141,6 +141,30 @@ public class CameraHud {
         }
     }
 
+    /** While the viewfinder is on, the ordinary bottom interface is hidden (the key H brings it back and hides it again). */
+    @SubscribeEvent
+    public static void hideVanillaHud(RenderGuiOverlayEvent.Pre e) {
+        if (HudToggle.showVanilla || !active()) return;
+        net.minecraft.resources.ResourceLocation id = e.getOverlay().id();
+        if (id.equals(VanillaGuiOverlay.HOTBAR.id()) || id.equals(VanillaGuiOverlay.PLAYER_HEALTH.id())
+                || id.equals(VanillaGuiOverlay.ARMOR_LEVEL.id()) || id.equals(VanillaGuiOverlay.FOOD_LEVEL.id())
+                || id.equals(VanillaGuiOverlay.AIR_LEVEL.id()) || id.equals(VanillaGuiOverlay.EXPERIENCE_BAR.id())
+                || id.equals(VanillaGuiOverlay.JUMP_BAR.id()) || id.equals(VanillaGuiOverlay.MOUNT_HEALTH.id())
+                || id.equals(VanillaGuiOverlay.ITEM_NAME.id())) {
+            e.setCanceled(true);
+        }
+    }
+
+    /** The key works only while the viewfinder is on the screen. */
+    @SubscribeEvent
+    public static void onToggleKey(TickEvent.ClientTickEvent e) {
+        if (e.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        while (HudToggle.KEY.consumeClick()) {
+            if (mc.screen == null && active()) HudToggle.showVanilla = !HudToggle.showVanilla;
+        }
+    }
+
     /** The camera itself is invisible in the hand (like in Slender): only the interface is shown. */
     @SubscribeEvent
     public static void hideCameraInHand(RenderHandEvent e) {
@@ -838,17 +862,20 @@ public class CameraHud {
     }
 
     /** ONE plus: 3 screen pixels thick, 93 long (the original picture is 31 pixels x 3), faint. The middle is drawn only once. */
+    /** half-length of the plus in reference pixels (was 17.9 for both). The original: about 89 x 85 screen pixels at 1080p. */
+    private static final float CROSS_HALF_X = 16.95F, CROSS_HALF_Y = 16.0F;
+
     private static void drawCross(int refW) {
-        float mx = refW * 0.5F - 0.8F, my = REF_H * 0.5F - 3.1F;
-        float half = 17.9F, t = 1.15F;
+        float mx = refW * 0.5F - 0.8F, my = REF_H * 0.5F - 2.7F;
+        float halfX = CROSS_HALF_X, halfY = CROSS_HALF_Y, t = 1.15F;
         int c = 0x26FFFFFF;
         float cx0 = snapPx(mx - t * 0.5F), cx1 = snapPx(mx + t * 0.5F);
         float cy0 = snapPx(my - t * 0.5F), cy1 = snapPx(my + t * 0.5F);
         if (cx1 <= cx0) cx1 = cx0 + 1F / curDpr;
         if (cy1 <= cy0) cy1 = cy0 + 1F / curDpr;
-        wRect(snapPx(mx - half), cy0, snapPx(mx + half), cy1, c);        // horizontal bar, full length
-        wRect(cx0, snapPx(my - half), cx1, cy0, c);                       // vertical: above the middle
-        wRect(cx0, cy1, cx1, snapPx(my + half), c);                       // vertical: below the middle
+        wRect(snapPx(mx - halfX), cy0, snapPx(mx + halfX), cy1, c);        // horizontal bar, full length
+        wRect(cx0, snapPx(my - halfY), cx1, cy0, c);                       // vertical: above the middle
+        wRect(cx0, cy1, cx1, snapPx(my + halfY), c);                       // vertical: below the middle
     }
 
     // ------------------------------------------------------------------------------------------
