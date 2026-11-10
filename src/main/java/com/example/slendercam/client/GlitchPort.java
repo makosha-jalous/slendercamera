@@ -345,13 +345,15 @@ final class GlitchPort {
     private static final String[] CLIPS = {"static_glitch_orig", "static_glitch_2", "static_glitch_3"};
     /** the group of the pitched clips starts from this loss */
     static final float VARIANT_FROM_LOSS = 65F;
+    /** volume of the 2/3 and x2..x4 clips (the plain staticglitch stays 0.5 as in the original); 1.0 is the maximum Minecraft plays */
+    static final float VARIANT_VOLUME = 0.9F;
 
     /** one clip of the Static Glitch layers. Volume 0.5. The plain one plays once (the original restarts it), the group one loops while it is chosen. */
     private static final class GlitchClip extends AbstractTickableSoundInstance {
-        GlitchClip(String file, boolean loop) {
+        GlitchClip(String file, boolean loop, float base) {
             super(event(file), SoundSource.MASTER, RandomSource.create());
             this.looping = loop; this.delay = 0;
-            this.volume = Math.max(0.0001F, 0.5F * GLITCH_SCALE * CameraEffects.MASTER_VOLUME);
+            this.volume = Math.min(1F, Math.max(0.0001F, base * GLITCH_SCALE * CameraEffects.MASTER_VOLUME));
             this.relative = true; this.attenuation = SoundInstance.Attenuation.NONE;
         }
 
@@ -390,7 +392,7 @@ final class GlitchPort {
             boolean playing = clip != null && !CameraEffects.needsStart(sm, clip);
             if (cut && playing) { sm.stop(clip); clip = null; playing = false; }
             if (!playing && diceOn) {
-                clip = new GlitchClip(CLIPS[0], false);
+                clip = new GlitchClip(CLIPS[0], false, 0.5F);
                 CameraEffects.startLoop(sm, clip);
             }
         } else if (clip != null) {
@@ -407,7 +409,7 @@ final class GlitchPort {
             }
             if (!playing && (diceOn || inSeen)) {
                 if (varName == null || !inSeen) varName = drawVariant();
-                varClip = new GlitchClip(varName, true);
+                varClip = new GlitchClip(varName, true, VARIANT_VOLUME);
                 CameraEffects.startLoop(sm, varClip);
             }
         } else {
