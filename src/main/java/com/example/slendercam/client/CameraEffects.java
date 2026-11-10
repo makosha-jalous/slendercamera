@@ -696,11 +696,12 @@ public class CameraEffects {
     }
 
     /**
-     * He just jumped. In the view of the player or in front of him: the jumpscare sound and the glitch ALWAYS
-     * come (one decision for both); out of view only 10% of the time.
+     * He just jumped. Seen by the player: the jumpscare sound and the glitch ALWAYS
+     * come (one decision for both); not seen (also when only in front of him): only 10% of the time.
      */
     private static void onTeleport(Minecraft mc, int flags) {
-        boolean distort = flags != 0 || HUD_RNG.nextFloat() < TELEPORT_UNSEEN_CHANCE;
+        // flag 1 = he is SEEN by the player: always. Everything else (also flag 2 = only in front of him, not seen): only the rare chance
+        boolean distort = (flags & 1) != 0 || HUD_RNG.nextFloat() < TELEPORT_UNSEEN_CHANCE;
         if (!distort) return;
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
