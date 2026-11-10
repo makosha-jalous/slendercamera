@@ -397,15 +397,16 @@ final class GlitchPort {
             sm.stop(clip); clip = null;
         }
 
-        // 2) staticglitch / 2 / 3 at x1..x4, from 65 %: while he is in view the chosen one keeps playing;
-        //    when we look away they take each other over with a small chance (the new one cuts the old one)
+        // 2) staticglitch / 2 / 3 at x1..x4, from 65 %, same Apply/Revert rule as the plain one (no stutter of the light layer):
+        //    Apply starts a drawn clip, Revert cuts it - EXCEPT while he is in view: then the drawn clip keeps playing until we look away.
+        //    Out of view every new start draws a new clip (they replace each other), and a playing one is swapped with a small chance.
         if (glitchIntensity >= VARIANT_FROM_LOSS && GLITCH_SCALE > 0F) {
             boolean playing = varClip != null && !CameraEffects.needsStart(sm, varClip);
-            if (playing && !inSeen && RNG.nextFloat() < CLIP_SWITCH_CHANCE) {
+            if (playing && !inSeen && (cut || RNG.nextFloat() < CLIP_SWITCH_CHANCE)) {
                 sm.stop(varClip); varClip = null; playing = false; varName = null;
             }
-            if (!playing) {
-                if (varName == null) varName = drawVariant();
+            if (!playing && (diceOn || inSeen)) {
+                if (varName == null || !inSeen) varName = drawVariant();
                 varClip = new GlitchClip(varName, true);
                 CameraEffects.startLoop(sm, varClip);
             }
