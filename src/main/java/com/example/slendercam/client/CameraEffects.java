@@ -525,6 +525,8 @@ public class CameraEffects {
             rawSanity = Math.max(0F, rawSanity - noEntityRate);
         }
         seenNow = seen;
+        // after the 8th page the sanity is 0 at once: a Slenderman that is still on the client for a tick or two must not bring the old value back
+        if (System.currentTimeMillis() < finaleHoldMs) { rawSanity = 0F; noEntityRate = 0F; }
 
         // watcher mode: when he vanishes because the player comes closer, a very short static (60 ms)
         if (sl != null) {
@@ -708,6 +710,37 @@ public class CameraEffects {
         teleportGlitchEndMs = System.currentTimeMillis() + TELEPORT_GLITCH_MS + HUD_RNG.nextInt(60);
         if (GlitchPort.TELEPORT_FORCES_GLITCH) GlitchPort.force(TELEPORT_GLITCH_MS / 1000F, 70F);
         mc.getSoundManager().play(SimpleSoundInstance.forUI(SlenderCamMod.TELEPORT.get(), 1.0F, 1.0F));
+    }
+
+    // ------------------------------------------------------------------------------------------
+    //  THE 8TH PAGE (called by the Slenderman mod through reflection, see SlenderFinale / PageAudio there)
+    // ------------------------------------------------------------------------------------------
+    private static long finaleHoldMs;
+    /** how long the flash of the 8th page lasts (ms): chromatic aberration + grain burst + one second of Static Heavy. */
+    private static final long FINALE_FLASH_MS = 1000L;
+
+    /**
+     * The 8th page is taken: the sanity is back at once, so EVERY sound of the distortion and every effect of the camera stops
+     * at the same moment (no fading). If the camera is in the hand: one second of the strongest flash - the teleport glitch
+     * (colour split, grain burst, bent frame) with a one-second piece of Static Heavy (it starts and is cut, like Apply / Revert).
+     */
+    public static void finaleFlash() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return;
+        boolean cam = CameraHud.active();
+        stopOwnSounds(mc);
+        resetState();
+        long now = System.currentTimeMillis();
+        finaleHoldMs = now + 2500L;
+        if (!cam) return;                                   // no camera in the hand: no effect, only the silence
+        teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
+        teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
+        teleportGlitchEndMs = now + FINALE_FLASH_MS;
+        flash = 1F;
+        SimpleSoundInstance heavyPiece = SimpleSoundInstance.forUI(
+                new SoundEvent(new net.minecraft.resources.ResourceLocation("slendercamfx", "static_heavy_full")), 1.0F, MASTER_VOLUME);
+        mc.getSoundManager().play(heavyPiece);
+        ACTIVE_TICKS.add(new TickSound(heavyPiece, now + FINALE_FLASH_MS));
     }
 
     /** the view shaking is driven by values that are smoothed every RENDERED frame (not only every game tick). */
