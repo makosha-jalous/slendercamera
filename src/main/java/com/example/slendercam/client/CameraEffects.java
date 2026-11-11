@@ -527,6 +527,7 @@ public class CameraEffects {
         seenNow = seen;
         // after the 8th page the sanity is 0 at once: a Slenderman that is still on the client for a tick or two must not bring the old value back
         if (System.currentTimeMillis() < finaleHoldMs) { rawSanity = 0F; noEntityRate = 0F; }
+        else if (finaleRun) { rawSanity = 1F; noEntityRate = 0F; }
 
         // watcher mode: when he vanishes because the player comes closer, a very short static (60 ms)
         if (sl != null) {
@@ -592,7 +593,7 @@ public class CameraEffects {
         PROX.update(proxGoal, 0.10F, 1F, HUD_FADE_TICKS + FOV_LAG_TICKS);
 
         // static_heavy: grows with the sanity loss, and earlier when he is close
-        float heavyGoal = smooth(HEAVY_START_SANITY, HEAVY_FULL_SANITY, sanity);
+        float heavyGoal = finaleRun ? 0F : smooth(HEAVY_START_SANITY, HEAVY_FULL_SANITY, sanity);
         HEAVY.update(heavyGoal, 0.35F, turn ? 1F / 30F : 1F / HEAVY_RISE_TICKS, SOUND_FADE_TICKS);   // during the 3 s turn: full in ~1.5 s
 
         // shake of the picture / bending of the frame: as strong as the sanity loss (a tiny bit when just seen)
@@ -728,6 +729,7 @@ public class CameraEffects {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
         boolean cam = CameraHud.active();
+        setFinaleRun(false);
         stopOwnSounds(mc);
         resetState();
         long now = System.currentTimeMillis();
@@ -737,11 +739,83 @@ public class CameraEffects {
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportGlitchEndMs = now + FINALE_FLASH_MS;
         flash = 1F;
+        playHeavyPiece(mc, now, FINALE_FLASH_MS);
+    }
+
+    /** the flash that opens the black screen: everything of the camera dies at once, then the short 60 ms flash. */
+    public static void finaleBlackFlash() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return;
+        boolean cam = CameraHud.active();
+        setFinaleRun(false);
+        stopOwnSounds(mc);
+        resetState();
+        long now = System.currentTimeMillis();
+        finaleHoldMs = now + 2500L;
+        if (!cam) return;
+        teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
+        teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
+        teleportGlitchEndMs = now + SHORT_FLASH_MS;
+        flash = 1F;
+        playHeavyPiece(mc, now, SHORT_FLASH_MS);
+    }
+
+    /** the short flashes (a teleport of the runs, the black screen): 60 ms. */
+    private static final long SHORT_FLASH_MS = 60L;
+
+    private static void playHeavyPiece(Minecraft mc, long now, long ms) {
         SimpleSoundInstance heavyPiece = SimpleSoundInstance.forUI(
                 new SoundEvent(new net.minecraft.resources.ResourceLocation("slendercamfx", "static_heavy_full")), 1.0F, MASTER_VOLUME);
         mc.getSoundManager().play(heavyPiece);
-        ACTIVE_TICKS.add(new TickSound(heavyPiece, now + FINALE_FLASH_MS));
+        ACTIVE_TICKS.add(new TickSound(heavyPiece, now + ms));
     }
+
+    // ---- the pause is not allowed while the picture is disturbed
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOW)
+    public static void onScreenOpening(net.minecraftforge.client.event.ScreenEvent.Opening e) {
+        if (!(e.getNewScreen() instanceof net.minecraft.client.gui.screens.PauseScreen)) return;
+        if (!CameraHud.active() || !(sanity > 0.02F || finaleRun)) return;
+        e.setCanceled(true);
+        pauseGlitch();
+    }
+
+    /** Escape while there is static on the screen: no pause, only a 60 ms glitch (a piece of Static Glitch, colour split, grain burst) and a jump of the breathing. */
+    public static void pauseGlitch() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || !CameraHud.active()) return;
+        long now = System.currentTimeMillis();
+        teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
+        teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
+        teleportGlitchEndMs = now + SHORT_FLASH_MS;      // colour split at the maximum + the grain burst
+        blipEndMs = now + SHORT_FLASH_MS;                // the short bend of the frame; the piece of the sound is cut after the same 60 ms
+        newPose(1F);
+        playBlip(mc);
+        GlitchPort.bumpScared(0.3F);                     // it counts as a flash of the static: the breathing jumps up a little
+    }
+
+    // ---- the runs of the finale (the Slenderman mod tells us through reflection)
+    private static boolean finaleRun;
+    private static long finalePoseMs;
+
+    /** while the heroine runs from him: the sanity is 100 for the camera, but without the Static Heavy; the frame twitches all the time. */
+    public static void setFinaleRun(boolean on) {
+        finaleRun = on;
+        GlitchPort.noHeavy = on;
+        if (!on) finalePoseMs = 0L;
+    }
+
+    /** a flash of the teleport during the runs (the layers of the static go on): 60 ms of colour split + grain + a piece of Static Heavy. */
+    public static void finaleTeleportFlash() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || !CameraHud.active()) return;
+        long now = System.currentTimeMillis();
+        teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
+        teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
+        teleportGlitchEndMs = now + SHORT_FLASH_MS;
+        flash = 1F;
+        playHeavyPiece(mc, now, SHORT_FLASH_MS);
+    }
+
 
     /** the view shaking is driven by values that are smoothed every RENDERED frame (not only every game tick). */
     private static void updateView() {
@@ -799,6 +873,13 @@ public class CameraEffects {
             frameHorizontal = 28F * teleportSignY;
             frameVerticalBend = 19F * teleportSignX;
             frameHorizontalBend = 17F * teleportSignY;
+        } else if (finaleRun && CameraHud.active()) {
+            // the runs: the bend of the frame is as strong as it gets and keeps jumping to a new pose (like the stuck bend after turning away)
+            if (now >= finalePoseMs) { newPose(1F); finalePoseMs = now + 250L + (long) (HUD_RNG.nextFloat() * 350F); }
+            frameVertical = twV * 30F;
+            frameVerticalBend = twVB * 16F;
+            frameHorizontal = twH * 26F;
+            frameHorizontalBend = twHB * 14F;
         }
     }
 

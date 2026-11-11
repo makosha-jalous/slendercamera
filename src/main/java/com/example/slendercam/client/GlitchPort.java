@@ -77,6 +77,8 @@ final class GlitchPort {
     static float intensity() { return glitchIntensity; }
     static boolean dice() { return diceOn; }
     static float scared() { return scared; }
+    /** a flash of the static that is not a dice roll (Escape): the breathing jumps up by this much and then falls as usual. */
+    static void bumpScared(float add) { scared = Math.min(1F, Math.max(scared, glitchIntensity / 100F) + add); }
     static float strengthX() { return strengthX; }
     static float strengthY() { return strengthY; }
     static float grainMax() { return grainMax; }
@@ -354,9 +356,14 @@ final class GlitchPort {
         }
 
         @Override public void tick() {
-            if (glitchIntensity <= 0F) this.stop();
+            if (glitchIntensity <= 0F) { this.stop(); return; }
+            // above 60 % of lost sanity every staticglitch file plays at 1.0, otherwise at 0.5
+            this.volume = Math.max(0.0001F, (glitchIntensity > LOUD_FROM_LOSS ? 1.0F : 0.5F) * GLITCH_SCALE * CameraEffects.MASTER_VOLUME);
         }
     }
+
+    /** the loss (%) above which the staticglitch files play at the full volume 1.0. */
+    static final float LOUD_FROM_LOSS = 60F;
 
     /** every file of the staticglitch family (plain, 2, 3 and their x2..x4 versions): any of them can be drawn, all play by the same formula. */
     private static final String[] ALL_CLIPS;
@@ -377,8 +384,12 @@ final class GlitchPort {
     }
 
     /** the original's sound layers: san1 light, san2 medium, san3 heavy (all by the dice of each step) + the Static Glitch layers. */
+    /** the finale runs: no Static Heavy at all (set by CameraEffects.setFinaleRun). */
+    static boolean noHeavy;
+
     private static void tickSoundsOriginal(Minecraft mc) {
         SoundManager sm = mc.getSoundManager();
+        if (noHeavy && heavy != null) { sm.stop(heavy); heavy = null; }
         drainAverages();
         boolean cut = revertSinceTick;
         revertSinceTick = false;
@@ -386,7 +397,7 @@ final class GlitchPort {
         if (glitchIntensity > 0F) {
             if (CameraEffects.needsStart(sm, light)) { light = new GateLoop(1, "static_light_full"); CameraEffects.startLoop(sm, light); }
             if (glitchIntensity > 30F && CameraEffects.needsStart(sm, medOrig)) { medOrig = new GateLoop(2, "static_medium_full"); CameraEffects.startLoop(sm, medOrig); }
-            if (glitchIntensity > 60F && CameraEffects.needsStart(sm, heavy)) { heavy = new GateLoop(3, "static_heavy_full"); CameraEffects.startLoop(sm, heavy); }
+            if (glitchIntensity > 60F && !noHeavy && CameraEffects.needsStart(sm, heavy)) { heavy = new GateLoop(3, "static_heavy_full"); CameraEffects.startLoop(sm, heavy); }
         }
 
         // staticglitch = ONE layer, the original formula, volume 0.5 for every file. A randomizer picks which file:
@@ -417,7 +428,7 @@ final class GlitchPort {
                 light = new GateLoop(1, "static_light_full");
                 CameraEffects.startLoop(sm, light);
             }
-            if (glitchIntensity > 60F && CameraEffects.needsStart(sm, heavy)) {
+            if (glitchIntensity > 60F && !noHeavy && CameraEffects.needsStart(sm, heavy)) {
                 heavy = new GateLoop(3, "static_heavy_full");       // slot san3: from 60 %
                 CameraEffects.startLoop(sm, heavy);
             }
