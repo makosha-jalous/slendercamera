@@ -57,6 +57,11 @@ final class GlitchPort {
     // ---- inputs (set every game tick) ----
     private static float inLoss;              // sanity loss, 0..100 (0 when the camera is down)
     private static boolean inSeen, inLost;
+    /** the runs of the finale: the drawn staticglitch file plays (looped) until the next flash, as if he were in view; the breathing is always on. */
+    static boolean holdClip;
+    /** the next flash: the file that plays is cut and the randomizer draws a new one. */
+    static void rerollClip() { rerollRequested = true; }
+    private static boolean rerollRequested;
 
     // ---- state of the original ----
     private static float glitchIntensity;
@@ -163,7 +168,9 @@ final class GlitchPort {
 
         // scared (breathing): jumps up to I / 100, otherwise falls by 0.01 per step. (The original also checks !view.lost here;
         // in our death scene the breathing has to keep sounding, so that check is left out.)
-        if (glitchIntensity / 100F > scared) {
+        if (holdClip) {
+            scared = 1F;                                   // the runs: the breathing never stops
+        } else if (glitchIntensity / 100F > scared) {
             scared = glitchIntensity / 100F;
         } else {
             scared = Math.max(0F, scared - 0.01F);
@@ -405,13 +412,19 @@ final class GlitchPort {
         //  then the drawn file keeps playing (looped) until we look away; out of view the randomizer draws again
         //  (at every start, and with a small chance while a file plays).
         if (glitchIntensity > 0F && glitchIntensity >= GLITCH_FROM_LOSS && GLITCH_SCALE > 0F) {
+            boolean keep = inSeen || holdClip;
+            if (rerollRequested) {
+                rerollRequested = false;
+                if (clip != null) { sm.stop(clip); clip = null; }
+                clipName = null;
+            }
             boolean playing = clip != null && !CameraEffects.needsStart(sm, clip);
-            if (playing && !inSeen && (cut || clip.isLooping() || RNG.nextFloat() < CLIP_SWITCH_CHANCE)) {
+            if (playing && !keep && (cut || clip.isLooping() || RNG.nextFloat() < CLIP_SWITCH_CHANCE)) {
                 sm.stop(clip); clip = null; playing = false; clipName = null;
             }
-            if (!playing && (diceOn || inSeen)) {
-                if (clipName == null || !inSeen) clipName = drawVariant();
-                clip = new GlitchClip(clipName, inSeen);
+            if (!playing && (diceOn || keep)) {
+                if (clipName == null || !keep) clipName = drawVariant();
+                clip = new GlitchClip(clipName, keep);
                 CameraEffects.startLoop(sm, clip);
             }
         } else if (clip != null) {

@@ -801,19 +801,22 @@ public class CameraEffects {
     public static void setFinaleRun(boolean on) {
         finaleRun = on;
         GlitchPort.noHeavy = on;
+        GlitchPort.holdClip = on;
         if (!on) finalePoseMs = 0L;
     }
 
-    /** a flash of the teleport during the runs (the layers of the static go on): 60 ms of colour split + grain + a piece of Static Heavy. */
+    /** a flash of the teleport during the runs (the layers of the static go on): 0.5-1 s of colour split + grain + a piece of Static Heavy. */
     public static void finaleTeleportFlash() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || !CameraHud.active()) return;
         long now = System.currentTimeMillis();
+        long ms = 500L + (long) (HUD_RNG.nextFloat() * 500L);          // 0.5 .. 1 s
+        GlitchPort.rerollClip();                                       // after the flash the randomizer draws a new staticglitch file
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
-        teleportGlitchEndMs = now + SHORT_FLASH_MS;
+        teleportGlitchEndMs = now + ms;
         flash = 1F;
-        playHeavyPiece(mc, now, SHORT_FLASH_MS);
+        playHeavyPiece(mc, now, ms);
     }
 
 
@@ -1325,7 +1328,7 @@ public class CameraEffects {
         if (circPhase > 6.2831853F) circPhase -= 6.2831853F;
         double t = now / 1000.0;
         // the distance that decides the shape is the last one SEEN (held while he is out of view, see onClientTick)
-        float closeK = 1F - smooth(FIG_DIST_NEAR, FIG_DIST_FAR, (float) heldDist);          // 1 = close, 0 = far
+        float closeK = finaleRun ? 1F : 1F - smooth(FIG_DIST_NEAR, FIG_DIST_FAR, (float) heldDist);   // 1 = close, 0 = far; the runs: always the strong shake
         // motion blur: the strong close shake (the fast figure eight) smears the picture, as in the original
         blurLevel = closeK * smooth(BLUR_SANITY_FROM, BLUR_SANITY_FULL, sev);
         // close: x = sin(2 phase), y = sin(phase) = a figure eight that stands up
