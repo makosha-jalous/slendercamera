@@ -742,7 +742,7 @@ public class CameraEffects {
         playHeavyPiece(mc, now, FINALE_FLASH_MS);
     }
 
-    /** the flash that opens the black screen: everything of the camera dies at once, then the short 60 ms flash. */
+    /** the flash that opens the black screen: everything of the camera dies at once, then 1 s of Static Heavy under the black screen. */
     public static void finaleBlackFlash() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
@@ -755,9 +755,9 @@ public class CameraEffects {
         if (!cam) return;
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
-        teleportGlitchEndMs = now + SHORT_FLASH_MS;
+        teleportGlitchEndMs = now + FINALE_FLASH_MS;
         flash = 1F;
-        playHeavyPiece(mc, now, SHORT_FLASH_MS);
+        playHeavyPiece(mc, now, FINALE_FLASH_MS);
     }
 
     /** the short flashes (a teleport of the runs, the black screen): 60 ms. */
@@ -782,22 +782,36 @@ public class CameraEffects {
     /** Escape while there is static on the screen: no pause, only a 60 ms glitch (a piece of Static Glitch, colour split, grain burst) and a jump of the breathing. */
     public static void pauseGlitch() {
         Minecraft mc = Minecraft.getInstance();
+        resumeSounds = true;       // Minecraft has already paused ALL sounds for the pause that we refused: they are started again at the next tick
         if (mc.player == null || mc.level == null || !CameraHud.active()) return;
         long now = System.currentTimeMillis();
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportGlitchEndMs = now + SHORT_FLASH_MS;      // colour split at the maximum + the grain burst
-        blipEndMs = now + SHORT_FLASH_MS;                // the short bend of the frame; the piece of the sound is cut after the same 60 ms
+        blipEndMs = now + SHORT_FLASH_MS;                // the short bend of the frame
         newPose(1F);
-        playBlip(mc);
-        GlitchPort.bumpScared(0.3F);                     // it counts as a flash of the static: the breathing jumps up a little
+        playHeavyPiece(mc, now, SHORT_FLASH_MS);         // ALWAYS a piece of Static Heavy with the flash
+        GlitchPort.boostBreath(150L);                    // it counts as a flash of the static: the breathing jumps to the maximum for a moment
+    }
+
+    private static boolean resumeSounds;
+
+    @SubscribeEvent
+    public static void onClientTickResume(TickEvent.ClientTickEvent e) {
+        if (e.phase != TickEvent.Phase.END || !resumeSounds) return;
+        resumeSounds = false;
+        try {
+            Minecraft.getInstance().getSoundManager().resume();
+        } catch (Throwable ignored) {
+        }
     }
 
     // ---- the runs of the finale (the Slenderman mod tells us through reflection)
     private static boolean finaleRun;
     private static long finalePoseMs;
+    private static boolean finalePrevSeen;
 
-    /** while the heroine runs from him: the sanity is 100 for the camera, but without the Static Heavy; the frame twitches all the time. */
+    /** while the heroine runs from him: the sanity is 100 for the camera, but without the Static Heavy; the bend of the frame is fixed in one pose and changes when we turn to him. */
     public static void setFinaleRun(boolean on) {
         finaleRun = on;
         GlitchPort.noHeavy = on;
@@ -878,7 +892,9 @@ public class CameraEffects {
             frameHorizontalBend = 17F * teleportSignY;
         } else if (finaleRun && CameraHud.active()) {
             // the runs: the bend of the frame is as strong as it gets and keeps jumping to a new pose (like the stuck bend after turning away)
-            if (now >= finalePoseMs) { newPose(1F); finalePoseMs = now + 250L + (long) (HUD_RNG.nextFloat() * 350F); }
+            // the bend is fixed in one pose (he is not in view); it changes only at the moment we turn to him
+            if (finalePoseMs == 0L || (seenNow && !finalePrevSeen)) { newPose(1F); finalePoseMs = now; }
+            finalePrevSeen = seenNow;
             frameVertical = twV * 30F;
             frameVerticalBend = twVB * 16F;
             frameHorizontal = twH * 26F;

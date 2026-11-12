@@ -81,9 +81,10 @@ final class GlitchPort {
     // ---- readers ----
     static float intensity() { return glitchIntensity; }
     static boolean dice() { return diceOn; }
-    static float scared() { return scared; }
-    /** a flash of the static that is not a dice roll (Escape): the breathing jumps up by this much and then falls as usual. */
-    static void bumpScared(float add) { scared = Math.min(1F, Math.max(scared, glitchIntensity / 100F) + add); }
+    static float scared() { return System.currentTimeMillis() < breathBoostUntilMs ? 1F : scared; }
+    private static long breathBoostUntilMs;
+    /** a flash of the static that is not a dice roll (Escape): for this long the breathing is at the FULL volume (it starts if it was silent), then it goes back. */
+    static void boostBreath(long ms) { breathBoostUntilMs = System.currentTimeMillis() + ms; }
     static float strengthX() { return strengthX; }
     static float strengthY() { return strengthY; }
     static float grainMax() { return grainMax; }
