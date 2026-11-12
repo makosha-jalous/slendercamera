@@ -264,8 +264,10 @@ final class GlitchPort {
     static final boolean ORIGINAL_SAN1_BUG = true;
     /** From which loss the Static Glitch group sounds. The original code says 0 (right away, volume 0.5), your ear says only at high loss. */
     static final float GLITCH_FROM_LOSS = 60F;
-    /** chance per game tick that a playing Static Glitch clip is cut by the next one (the clips interrupt each other). */
-    static final float CLIP_SWITCH_CHANCE = 0.05F;
+    /** out of view a playing Static Glitch file is replaced by another one after this many ms (drawn between the two values: no mush of sounds). */
+    static final long CLIP_SWAP_MIN_MS = 2000L, CLIP_SWAP_MAX_MS = 4000L;
+    private static long clipSwapAtMs;
+    private static String lastClipName;
     /** forced glitch (GlitchEffect) on a teleport of Slenderman; false = not used (as in our old version). */
     static final boolean TELEPORT_FORCES_GLITCH = false;
     /** true = the volume of the layers is set every 20 ms step (SoundFast); false = the average once per game tick. Switch in the game: /camaudio fast | tick */
@@ -372,22 +374,30 @@ final class GlitchPort {
     /** the loss (%) above which the staticglitch files play at the full volume 1.0. */
     static final float LOUD_FROM_LOSS = 60F;
 
-    /** every file of the staticglitch family (plain, 2, 3 and their x2..x4 versions): any of them can be drawn, all play by the same formula. */
+    /** every file of the staticglitch family: plain, 2 and 3, each in three tones/speeds: x1 (the original), x1.5 and x2. 9 files. */
+    private static final String[] TIERS = { "", "_x15", "_x2" };
     private static final String[] ALL_CLIPS;
     static {
         java.util.List<String> l = new java.util.ArrayList<>();
-        for (String base : CLIPS) { l.add(base); for (int f = 2; f <= 4; f++) l.add(base + "_x" + f); }
+        for (String base : CLIPS) for (String t : TIERS) l.add(base + t);
         ALL_CLIPS = l.toArray(new String[0]);
     }
-    /** false: from 60 % ANY file can be drawn, whatever the loss. true: the higher the loss, the faster the files that are allowed (x1 .. x4). */
+    /** false: from 60 % ANY file can be drawn, whatever the loss. true: the higher the loss, the faster the files that are allowed (x1 .. x2). */
     static final boolean PITCH_BY_LOSS = false;
 
     private static String drawVariant() {
-        if (!PITCH_BY_LOSS) return ALL_CLIPS[RNG.nextInt(ALL_CLIPS.length)];
-        int maxF = Mth.clamp(1 + (int) ((glitchIntensity - 60F) / 10F), 1, 4);
-        String base = CLIPS[RNG.nextInt(CLIPS.length)];
-        int f = 1 + RNG.nextInt(maxF);
-        return f == 1 ? base : base + "_x" + f;
+        String name;
+        int tries = 0;
+        do {
+            if (!PITCH_BY_LOSS) {
+                name = ALL_CLIPS[RNG.nextInt(ALL_CLIPS.length)];
+            } else {
+                int maxTier = Mth.clamp(1 + (int) ((glitchIntensity - 60F) / 20F), 1, TIERS.length);
+                name = CLIPS[RNG.nextInt(CLIPS.length)] + TIERS[RNG.nextInt(maxTier)];
+            }
+        } while (name.equals(lastClipName) && ++tries < 6);   // never the same file twice in a row
+        lastClipName = name;
+        return name;
     }
 
     /** the original's sound layers: san1 light, san2 medium, san3 heavy (all by the dice of each step) + the Static Glitch layers. */
@@ -419,12 +429,13 @@ final class GlitchPort {
                 clipName = null;
             }
             boolean playing = clip != null && !CameraEffects.needsStart(sm, clip);
-            if (playing && !keep && (cut || clip.isLooping() || RNG.nextFloat() < CLIP_SWITCH_CHANCE)) {
+            if (playing && !keep && (cut || clip.isLooping() || System.currentTimeMillis() >= clipSwapAtMs)) {
                 sm.stop(clip); clip = null; playing = false; clipName = null;
             }
             if (!playing && (diceOn || keep)) {
                 if (clipName == null || !keep) clipName = drawVariant();
                 clip = new GlitchClip(clipName, keep);
+                clipSwapAtMs = System.currentTimeMillis() + CLIP_SWAP_MIN_MS + (long) (RNG.nextFloat() * (CLIP_SWAP_MAX_MS - CLIP_SWAP_MIN_MS));
                 CameraEffects.startLoop(sm, clip);
             }
         } else if (clip != null) {

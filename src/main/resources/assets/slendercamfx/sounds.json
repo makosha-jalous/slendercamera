@@ -58,29 +58,9 @@
       "slendercamfx:static_glitch_orig_x2"
     ]
   },
-  "static_glitch_orig_x3": {
-    "sounds": [
-      "slendercamfx:static_glitch_orig_x3"
-    ]
-  },
-  "static_glitch_orig_x4": {
-    "sounds": [
-      "slendercamfx:static_glitch_orig_x4"
-    ]
-  },
   "static_glitch_2_x2": {
     "sounds": [
       "slendercamfx:static_glitch_2_x2"
-    ]
-  },
-  "static_glitch_2_x3": {
-    "sounds": [
-      "slendercamfx:static_glitch_2_x3"
-    ]
-  },
-  "static_glitch_2_x4": {
-    "sounds": [
-      "slendercamfx:static_glitch_2_x4"
     ]
   },
   "static_glitch_3_x2": {
@@ -88,14 +68,19 @@
       "slendercamfx:static_glitch_3_x2"
     ]
   },
-  "static_glitch_3_x3": {
+  "static_glitch_orig_x15": {
     "sounds": [
-      "slendercamfx:static_glitch_3_x3"
+      "slendercamfx:static_glitch_orig_x15"
     ]
   },
-  "static_glitch_3_x4": {
+  "static_glitch_2_x15": {
     "sounds": [
-      "slendercamfx:static_glitch_3_x4"
+      "slendercamfx:static_glitch_2_x15"
+    ]
+  },
+  "static_glitch_3_x15": {
+    "sounds": [
+      "slendercamfx:static_glitch_3_x15"
     ]
   }
 }
