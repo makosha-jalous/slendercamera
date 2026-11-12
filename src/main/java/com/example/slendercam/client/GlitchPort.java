@@ -267,7 +267,6 @@ final class GlitchPort {
     /** out of view a playing Static Glitch file is replaced by another one after this many ms (drawn between the two values: no mush of sounds). */
     static final long CLIP_SWAP_MIN_MS = 2000L, CLIP_SWAP_MAX_MS = 4000L;
     private static long clipSwapAtMs;
-    private static String lastClipName;
     /** forced glitch (GlitchEffect) on a teleport of Slenderman; false = not used (as in our old version). */
     static final boolean TELEPORT_FORCES_GLITCH = false;
     /** true = the volume of the layers is set every 20 ms step (SoundFast); false = the average once per game tick. Switch in the game: /camaudio fast | tick */
@@ -385,19 +384,11 @@ final class GlitchPort {
     /** false: from 60 % ANY file can be drawn, whatever the loss. true: the higher the loss, the faster the files that are allowed (x1 .. x2). */
     static final boolean PITCH_BY_LOSS = false;
 
+    /** a plain random draw: the same file may well come twice in a row. */
     private static String drawVariant() {
-        String name;
-        int tries = 0;
-        do {
-            if (!PITCH_BY_LOSS) {
-                name = ALL_CLIPS[RNG.nextInt(ALL_CLIPS.length)];
-            } else {
-                int maxTier = Mth.clamp(1 + (int) ((glitchIntensity - 60F) / 20F), 1, TIERS.length);
-                name = CLIPS[RNG.nextInt(CLIPS.length)] + TIERS[RNG.nextInt(maxTier)];
-            }
-        } while (name.equals(lastClipName) && ++tries < 6);   // never the same file twice in a row
-        lastClipName = name;
-        return name;
+        if (!PITCH_BY_LOSS) return ALL_CLIPS[RNG.nextInt(ALL_CLIPS.length)];
+        int maxTier = Mth.clamp(1 + (int) ((glitchIntensity - 60F) / 20F), 1, TIERS.length);
+        return CLIPS[RNG.nextInt(CLIPS.length)] + TIERS[RNG.nextInt(maxTier)];
     }
 
     /** the original's sound layers: san1 light, san2 medium, san3 heavy (all by the dice of each step) + the Static Glitch layers. */
