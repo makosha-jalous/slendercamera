@@ -766,8 +766,8 @@ public class CameraEffects {
         playHeavyPiece(mc, now, FINALE_FLASH_MS);
     }
 
-    /** the short flashes (a teleport of the runs, the black screen): 60 ms. */
-    private static final long SHORT_FLASH_MS = 60L;
+    /** the flash of Escape while there is static on the screen (colour split, bend of the frame, a piece of Static Heavy): half a second. */
+    private static final long SHORT_FLASH_MS = 500L;
 
     private static void playHeavyPiece(Minecraft mc, long now, long ms) {
         SimpleSoundInstance heavyPiece = SimpleSoundInstance.forUI(
@@ -785,7 +785,7 @@ public class CameraEffects {
         pauseGlitch();
     }
 
-    /** Escape while there is static on the screen: no pause, only a 60 ms glitch (a piece of Static Glitch, colour split, grain burst) and a jump of the breathing. */
+    /** Escape while there is static on the screen: no pause, only a 0.5 s glitch (a piece of Static Heavy, colour split, grain burst) and a jump of the breathing. */
     public static void pauseGlitch() {
         Minecraft mc = Minecraft.getInstance();
         resumeSounds = true;       // Minecraft has already paused ALL sounds for the pause that we refused: they are started again at the next tick
@@ -794,10 +794,10 @@ public class CameraEffects {
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportGlitchEndMs = now + SHORT_FLASH_MS;      // colour split at the maximum + the grain burst
-        blipEndMs = now + SHORT_FLASH_MS;                // the short bend of the frame
+        blipEndMs = now + SHORT_FLASH_MS;                // the bend of the frame for the same half second
         newPose(1F);
         playHeavyPiece(mc, now, SHORT_FLASH_MS);         // ALWAYS a piece of Static Heavy with the flash
-        GlitchPort.boostBreath(150L);                    // it counts as a flash of the static: the breathing jumps to the maximum for a moment
+        GlitchPort.boostBreath(SHORT_FLASH_MS);                    // it counts as a flash of the static: the breathing jumps to the maximum for a moment
     }
 
     private static boolean resumeSounds;
@@ -925,8 +925,9 @@ public class CameraEffects {
         while (it.hasNext()) {
             TickSound t = it.next();
             if (now >= t.endMs) {
+                // a sound that is still being loaded ignores "stop": it is asked again every frame until it is really gone (at most 2 s)
                 sm.stop(t.inst);
-                it.remove();
+                if (!sm.isActive(t.inst) || now > t.endMs + 2000L) it.remove();
             }
         }
     }
