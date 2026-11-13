@@ -117,7 +117,13 @@ public class CameraEffects {
     private static final float WALK_ROCK_DEG = 0.7F;
     /** running: stronger. */
     private static final float RUN_BOB_DEG = 2.8F;
-    private static final float RUN_ROCK_DEG = 1.6F;
+    /** was 1.6. CameraRun.txt: BobAmplitude vertical 1.1 : roll 2 (rates 1.1 : 0.55 = the roll once per stride, the bounce twice, as here) -> the roll is 1.8 times the bounce. */
+    private static final float RUN_ROCK_DEG = 2.5F;
+    /** CameraRun.txt RotationStrafeRoll: the view leans a little to the side when running sideways (degrees per block/second to the right; it goes through a soft spring). */
+    private static final float STRAFE_ROLL_DEG = 0.33F;
+    /** the soft spring of the camera (PositionSpring / RotationSpring: stiffness 0.01, damping 0.25 per 1/60 s = about 6 rad/s, no overshoot). */
+    private static final float CAM_SPRING_K = 36F;
+    private static final float CAM_SPRING_C = 15F;
     /** the figure eight of the close shaking: size (degrees, always the same) and speed (figures per second, far .. almost no sanity left). */
     private static final float FIG_RADIUS = 1.1F;
     private static final float FIG_TURNS_FAR = 1.5F;
@@ -1191,6 +1197,8 @@ public class CameraEffects {
                 + 0.13 * Math.sin(tt * f3 + seed * 4.1));
     }
 
+    private static float strafeRoll, strafeRollV;
+    private static long strafeNs;
     private static float ownPhase, ownMove, ownRun;
     private static long ownNs;
     private static java.lang.reflect.Method gaitM;
@@ -1328,6 +1336,20 @@ public class CameraEffects {
         bobX = 0F;                                                           // no sideways turning of the view
         bobY = Mth.lerp(gRun, walkY, runY) * gMove + idleY * idleK;
         bobR = Mth.lerp(gRun, walkR, runR) * gMove + idleX * idleK;
+        // CameraRun.txt: the lean when running sideways. It goes through the soft spring and fades in / out with the run (gRun),
+        // so there is no jump when the player starts or stops running.
+        {
+            long sNs = System.nanoTime();
+            float sdt = strafeNs == 0 ? 0.016F : Math.min(0.05F, (sNs - strafeNs) / 1e9F);
+            strafeNs = sNs;
+            double yawRad = Math.toRadians(mc.player.getYRot());
+            net.minecraft.world.phys.Vec3 dm = mc.player.getDeltaMovement();
+            float side = (float) (dm.x * -Math.cos(yawRad) + dm.z * -Math.sin(yawRad)) * 20F;   // blocks per second to the right
+            float target = side * STRAFE_ROLL_DEG * gRun * gMove;
+            strafeRollV += (CAM_SPRING_K * (target - strafeRoll) - CAM_SPRING_C * strafeRollV) * sdt;
+            strafeRoll += strafeRollV * sdt;
+            bobR += strafeRoll;
+        }
 
         // ---- shaking of the view (the picture only, no zoom): its shape depends on the distance to him, the strength on the sanity
         //   CLOSE: the picture shakes very fast along a VERTICAL FIGURE EIGHT (the infinity sign standing up);
