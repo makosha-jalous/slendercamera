@@ -117,10 +117,10 @@ public class CameraEffects {
     private static final float WALK_ROCK_DEG = 0.7F;
     /** running: stronger. */
     private static final float RUN_BOB_DEG = 2.8F;
-    /** was 1.6. CameraRun.txt: BobAmplitude vertical 1.1 : roll 2 (rates 1.1 : 0.55 = the roll once per stride, the bounce twice, as here) -> the roll is 1.8 times the bounce. */
-    private static final float RUN_ROCK_DEG = 2.5F;
-    /** CameraRun.txt RotationStrafeRoll: the view leans a little to the side when running sideways (degrees per block/second to the right; it goes through a soft spring). */
-    private static final float STRAFE_ROLL_DEG = 0.33F;
+    /** the rocking of the picture when running (back to the value that was already close to the original; the formula of the original gives even less). */
+    private static final float RUN_ROCK_DEG = 1.6F;
+    /** CameraRun.txt RotationStrafeRoll 0.01: the view leans a very little to the side when running sideways (degrees per block/second to the right; through a soft spring). The original gives about 0.09 degrees at 5.6 blocks/second. */
+    private static final float STRAFE_ROLL_DEG = 0.016F;
     /** the soft spring of the camera (PositionSpring / RotationSpring: stiffness 0.01, damping 0.25 per 1/60 s = about 6 rad/s, no overshoot). */
     private static final float CAM_SPRING_K = 36F;
     private static final float CAM_SPRING_C = 15F;
@@ -1199,6 +1199,47 @@ public class CameraEffects {
     }
 
     private static float strafeRoll, strafeRollV;
+    /**
+     * The tilt of the view when the player LANDS (vp_FPSCamera.ApplyFallImpact): the camera of the original gives the rotation
+     * spring a push about the roll axis, to the left or to the right by chance, as strong as the speed of the fall. The spring is
+     * the original's (stiffness 0.01, damping 0.75 in steps of 1/60 s, the push also moves it at once).
+     */
+    private static float landRoll, landRollV, landAcc, landMinVy;
+    private static boolean landWasGround = true;
+    private static long landNs;
+    private static final java.util.Random LAND_RNG = new java.util.Random();
+
+    private static float landSmooth(float x) { x = Math.max(0F, Math.min(1F, x)); return x * x * (3F - 2F * x); }
+
+    /** returns the roll (degrees) of the landing tilt for this frame. */
+    private static float landingRoll(Minecraft mc) {
+        long ns = System.nanoTime();
+        float dt = landNs == 0 ? 0.016F : Math.min(0.1F, (ns - landNs) / 1e9F);
+        landNs = ns;
+        boolean ground = mc.player.isOnGround();
+        float vy = ground ? 0F : (float) mc.player.getDeltaMovement().y * 20F;
+        if (vy < landMinVy) landMinVy = vy;
+        if (ground && !landWasGround) {
+            float impact = Math.abs(landMinVy);
+            float n2 = landSmooth(landSmooth(impact * 0.025F));
+            float z = (LAND_RNG.nextBoolean() ? -2F : 2F) * n2;
+            landRollV += z;
+            landRoll += landRollV;                    // AddForce moves the state at once
+            landMinVy = 0F;
+        }
+        if (ground && landWasGround) landMinVy = 0F;
+        landWasGround = ground;
+        landAcc += dt;
+        while (landAcc >= 1F / 60F) {
+            landAcc -= 1F / 60F;
+            if (landRoll != 0F) {
+                landRollV += (0F - landRoll) * 0.01F;
+                landRollV *= 0.75F;
+                if (landRollV * landRollV > 1e-14F) landRoll += landRollV; else { landRollV = 0F; landRoll = 0F; }
+            }
+        }
+        return landRoll;
+    }
     private static long strafeNs;
     private static float ownPhase, ownMove, ownRun;
     private static long ownNs;
@@ -1351,6 +1392,7 @@ public class CameraEffects {
             strafeRoll += strafeRollV * sdt;
             bobR += strafeRoll;
         }
+        bobR += landingRoll(mc);
 
         // ---- shaking of the view (the picture only, no zoom): its shape depends on the distance to him, the strength on the sanity
         //   CLOSE: the picture shakes very fast along a VERTICAL FIGURE EIGHT (the infinity sign standing up);
