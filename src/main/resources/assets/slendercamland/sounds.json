@@ -1,0 +1,6 @@
+{
+  "landing_light": { "sounds": [ "slendercamland:landing_light" ] },
+  "landing_mid":   { "sounds": [ "slendercamland:landing_mid" ] },
+  "landing_2":     { "sounds": [ "slendercamland:landing_2" ] },
+  "landing_3":     { "sounds": [ "slendercamland:landing_3" ] }
+}

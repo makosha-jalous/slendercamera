@@ -1209,6 +1209,22 @@ public class CameraEffects {
     private static long landNs;
     private static final java.util.Random LAND_RNG = new java.util.Random();
 
+    // ---- landing sounds (assets/slendercamland): the drop in blocks from the highest point of the fall to the landing
+    private static double landTopY;
+    private static final float LANDING_VOLUME = 1.0F;
+    private static final double LAND_MIN_DROP = 3.0D, LAND_BIG_DROP = 5.0D, LAND_HUGE_DROP = 10.0D;
+
+    /** 3-5 blocks: "light" outside (open sky), "mid" inside; 5-10: landing_2; 10 and more: landing_3. Stereo files, played as plain (non-positional) sounds. */
+    private static void landingSound(Minecraft mc, double drop) {
+        if (drop < LAND_MIN_DROP || mc.player.isInWater() || mc.player.isSpectator() || mc.player.getAbilities().flying) return;
+        String name;
+        if (drop >= LAND_HUGE_DROP) name = "landing_3";
+        else if (drop >= LAND_BIG_DROP) name = "landing_2";
+        else name = mc.level.canSeeSky(mc.player.blockPosition()) ? "landing_light" : "landing_mid";
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(
+                new SoundEvent(new ResourceLocation("slendercamland", name)), 1.0F, LANDING_VOLUME));
+    }
+
     private static float landSmooth(float x) { x = Math.max(0F, Math.min(1F, x)); return x * x * (3F - 2F * x); }
 
     /** returns the roll (degrees) of the landing tilt for this frame. */
@@ -1219,7 +1235,10 @@ public class CameraEffects {
         boolean ground = mc.player.isOnGround();
         float vy = ground ? 0F : (float) mc.player.getDeltaMovement().y * 20F;
         if (vy < landMinVy) landMinVy = vy;
+        double py = mc.player.getY();
+        if (!ground && (landWasGround || py > landTopY)) landTopY = py;       // the highest point since the feet left the ground
         if (ground && !landWasGround) {
+            landingSound(mc, landTopY - py);
             float impact = Math.abs(landMinVy);
             float n2 = landSmooth(landSmooth(impact * 0.025F));
             float z = (LAND_RNG.nextBoolean() ? -2F : 2F) * n2;
