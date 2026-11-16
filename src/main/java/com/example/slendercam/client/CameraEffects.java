@@ -725,7 +725,6 @@ public class CameraEffects {
     private static long finaleHoldMs;
     /** how long the flash of the 8th page lasts (ms): chromatic aberration + grain burst + one second of Static Heavy. */
     private static final long FINALE_FLASH_MS = 1000L;
-    private static final long BLACK_HEAVY_MS = 3000L;
 
     /**
      * The 8th page is taken: the sanity is back at once, so EVERY sound of the distortion and every effect of the camera stops
@@ -764,7 +763,7 @@ public class CameraEffects {
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportGlitchEndMs = now + FINALE_FLASH_MS;
         flash = 1F;
-        playHeavyPiece(mc, now, BLACK_HEAVY_MS);          // the only sound of the black screen: Static Heavy for all 3 s
+        playHeavyPiece(mc, now, FINALE_FLASH_MS);        // the only sound of the black screen: Static Heavy, 1 s as before
     }
 
     // ---- WAKING UP after the black screen of the finale (called by the Slenderman mod through reflection, when the black starts to fade)
