@@ -1,0 +1,6 @@
+{
+  "wake_wind": { "sounds": [ { "name": "slendercamwake:wake_wind", "stream": true } ] },
+  "foley_1":   { "sounds": [ "slendercamwake:foley_1" ] },
+  "foley_2":   { "sounds": [ "slendercamwake:foley_2" ] },
+  "foley_5":   { "sounds": [ "slendercamwake:foley_5" ] }
+}

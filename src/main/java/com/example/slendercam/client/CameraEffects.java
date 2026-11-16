@@ -766,6 +766,71 @@ public class CameraEffects {
         playHeavyPiece(mc, now, FINALE_FLASH_MS);
     }
 
+    // ---- WAKING UP after the black screen of the finale (called by the Slenderman mod through reflection, when the black starts to fade)
+    // The camera lies on its right side (the world is seen sideways) for WAKE_LIE_SEC with the wind; then comes the raising
+    // (one of the three foley files, random): first the picture turns upright with twitches, then it is lifted with twitches.
+    private static final float WAKE_WIND_VOLUME = 0.5F;               // half of the file's loudness
+    private static final float WAKE_LIE_SEC = 3.0F;
+    private static final float WAKE_ROLL_DEG = 90F;                    // + = the camera lies on its RIGHT side; - turns it to the other side
+    private static final float WAKE_PITCH_DEG = 20F;                   // the view looks a bit down at the ground until the lift
+    private static final float WAKE_TURN_SHARE = 0.55F;                // the part of the raising that turns the picture upright; the rest is the lift
+    private static final String[] WAKE_FOLEY = {"foley_1", "foley_2", "foley_5"};
+    private static final float[] WAKE_FOLEY_SEC = {2.5F, 2.5F, 2.0F};   // the lengths of the files = the lengths of the raising
+    private static boolean wakeOn, wakeFoleyPlayed;
+    private static long wakeStartMs;
+    private static int wakeChoice;
+
+    public static void finaleWakeStart() {
+        if (!CameraHud.active()) return;
+        wakeOn = true;
+        wakeFoleyPlayed = false;
+        wakeStartMs = System.currentTimeMillis();
+        wakeChoice = HUD_RNG.nextInt(WAKE_FOLEY.length);
+        WakeSounds.startWind(WAKE_WIND_VOLUME);
+    }
+
+    public static void finaleWakeStop() {
+        if (!wakeOn) return;
+        wakeOn = false;
+        WakeSounds.stopWind();
+    }
+
+    /** steps with a pause after every one: 0..1 in n twitches. */
+    private static float twitch(float p, int n) {
+        p = Mth.clamp(p, 0F, 1F);
+        float x = p * n;
+        int i = Math.min((int) x, n - 1);
+        float f = x - i;
+        float q = Math.min(1F, f / 0.6F);
+        return (i + (1F - (1F - q) * (1F - q))) / n;
+    }
+
+    /** {pitch, roll} added to the view by the waking up. */
+    private static float[] wakeAngles(long now) {
+        if (!wakeOn) return new float[]{0F, 0F};
+        float t = (now - wakeStartMs) / 1000F;
+        float len = WAKE_FOLEY_SEC[wakeChoice];
+        if (t >= WAKE_LIE_SEC && !wakeFoleyPlayed) {
+            wakeFoleyPlayed = true;
+            WakeSounds.playFoley(WAKE_FOLEY[wakeChoice]);
+        }
+        if (t >= WAKE_LIE_SEC + len) {
+            finaleWakeStop();
+            return new float[]{0F, 0F};
+        }
+        float roll = WAKE_ROLL_DEG, pitch = WAKE_PITCH_DEG;
+        if (t >= WAKE_LIE_SEC) {
+            float p = (t - WAKE_LIE_SEC) / len;
+            if (p < WAKE_TURN_SHARE) {
+                roll = WAKE_ROLL_DEG * (1F - twitch(p / WAKE_TURN_SHARE, 4));
+            } else {
+                roll = 0F;
+                pitch = WAKE_PITCH_DEG * (1F - twitch((p - WAKE_TURN_SHARE) / (1F - WAKE_TURN_SHARE), 3));
+            }
+        }
+        return new float[]{pitch, roll};
+    }
+
     /** the flash of Escape while there is static on the screen (colour split, bend of the frame, a piece of Static Heavy): half a second. */
     private static final long SHORT_FLASH_MS = 500L;
 
@@ -1443,8 +1508,9 @@ public class CameraEffects {
         float nx = fastNoise(t, 11), ny = fastNoise(t, 23);
         float extra = (tpActive() ? 0.6F : 0F) + flash * 1.5F;   // short jolts (teleport, flash), not part of the shaking
         e.setYaw(e.getYaw() + bobX + Mth.lerp(closeK, swayX, figX) + extra * 0.5F * nx);
-        e.setPitch(e.getPitch() + bobY + Mth.lerp(closeK, swayY, figY) + extra * 0.5F * ny);
-        e.setRoll(e.getRoll() + bobR + extra * 0.4F * fastNoise(t, 37));
+        float[] wake = wakeAngles(now);
+        e.setPitch(e.getPitch() + bobY + Mth.lerp(closeK, swayY, figY) + extra * 0.5F * ny + wake[0]);
+        e.setRoll(e.getRoll() + bobR + extra * 0.4F * fastNoise(t, 37) + wake[1]);
     }
 
     /** true between onFov and onCameraAngles of one frame: the player's option "view bobbing" is switched off just for the world render. */
