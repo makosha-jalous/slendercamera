@@ -725,6 +725,7 @@ public class CameraEffects {
     private static long finaleHoldMs;
     /** how long the flash of the 8th page lasts (ms): chromatic aberration + grain burst + one second of Static Heavy. */
     private static final long FINALE_FLASH_MS = 1000L;
+    private static final long BLACK_HEAVY_MS = 3000L;
 
     /**
      * The 8th page is taken: the sanity is back at once, so EVERY sound of the distortion and every effect of the camera stops
@@ -763,22 +764,27 @@ public class CameraEffects {
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportGlitchEndMs = now + FINALE_FLASH_MS;
         flash = 1F;
-        playHeavyPiece(mc, now, FINALE_FLASH_MS);
+        playHeavyPiece(mc, now, BLACK_HEAVY_MS);          // the only sound of the black screen: Static Heavy for all 3 s
     }
 
     // ---- WAKING UP after the black screen of the finale (called by the Slenderman mod through reflection, when the black starts to fade)
-    // The camera lies on its right side (the world is seen sideways) for WAKE_LIE_SEC with the wind; then comes the raising
-    // (one of the three foley files, random): first the picture turns upright with twitches, then it is lifted with twitches.
+    // The camera lies on the ground on its right side (low, right on the surface) with the wind; then comes the raising (one of the three
+    // foley files, random): the picture smoothly turns upright (with rare very short sharp tremors), the camera is still low; then it is lifted
+    // to the height of the player and the scene ends.
     private static final float WAKE_WIND_VOLUME = 0.5F;               // half of the file's loudness
-    private static final float WAKE_LIE_SEC = 3.0F;
+    /** from the start of the fade-in: 2 s of fading + 3.5 s of the visible lying picture. Keep equal to SlenderFinale.WAKE_LIE_SECONDS in the Slenderman mod. */
+    private static final float WAKE_LIE_SEC = 5.5F;
     private static final float WAKE_ROLL_DEG = 90F;                    // + = the camera lies on its RIGHT side; - turns it to the other side
-    private static final float WAKE_PITCH_DEG = 20F;                   // the view looks a bit down at the ground until the lift
+    private static final float WAKE_LIE_EYE = 0.3F;                    // height of the lying camera above the ground (blocks)
     private static final float WAKE_TURN_SHARE = 0.55F;                // the part of the raising that turns the picture upright; the rest is the lift
     private static final String[] WAKE_FOLEY = {"foley_1", "foley_2", "foley_5"};
     private static final float[] WAKE_FOLEY_SEC = {2.5F, 2.5F, 2.0F};   // the lengths of the files = the lengths of the raising
     private static boolean wakeOn, wakeFoleyPlayed;
     private static long wakeStartMs;
     private static int wakeChoice;
+    /** the tremor bursts of the raising: start (s from the start of the raising), length (s), phases. Rare (1-3), very short, sharp. */
+    private static float[] burstAt = new float[0], burstLen = new float[0], burstPh = new float[0];
+    private static float wakeDrop;                                     // how far the camera is below the normal eye now (blocks)
 
     public static void finaleWakeStart() {
         if (!CameraHud.active()) return;
@@ -786,28 +792,29 @@ public class CameraEffects {
         wakeFoleyPlayed = false;
         wakeStartMs = System.currentTimeMillis();
         wakeChoice = HUD_RNG.nextInt(WAKE_FOLEY.length);
+        int n = 1 + HUD_RNG.nextInt(3);
+        burstAt = new float[n];
+        burstLen = new float[n];
+        burstPh = new float[n];
+        float len = WAKE_FOLEY_SEC[wakeChoice];
+        for (int i = 0; i < n; i++) {
+            burstAt[i] = (i + 0.15F + HUD_RNG.nextFloat() * 0.7F) / n * len * 0.9F;   // spread over the raising, random inside its own slot
+            burstLen[i] = 0.10F + HUD_RNG.nextFloat() * 0.12F;                          // 0.10 .. 0.22 s
+            burstPh[i] = HUD_RNG.nextFloat() * 6.28F;
+        }
         WakeSounds.startWind(WAKE_WIND_VOLUME);
     }
 
     public static void finaleWakeStop() {
+        wakeDrop = 0F;
         if (!wakeOn) return;
         wakeOn = false;
         WakeSounds.stopWind();
     }
 
-    /** steps with a pause after every one: 0..1 in n twitches. */
-    private static float twitch(float p, int n) {
-        p = Mth.clamp(p, 0F, 1F);
-        float x = p * n;
-        int i = Math.min((int) x, n - 1);
-        float f = x - i;
-        float q = Math.min(1F, f / 0.6F);
-        return (i + (1F - (1F - q) * (1F - q))) / n;
-    }
-
-    /** {pitch, roll} added to the view by the waking up. */
+    /** {pitch, roll} added to the view by the waking up (also sets wakeDrop: the lowering of the camera). */
     private static float[] wakeAngles(long now) {
-        if (!wakeOn) return new float[]{0F, 0F};
+        if (!wakeOn) { wakeDrop = 0F; return new float[]{0F, 0F}; }
         float t = (now - wakeStartMs) / 1000F;
         float len = WAKE_FOLEY_SEC[wakeChoice];
         if (t >= WAKE_LIE_SEC && !wakeFoleyPlayed) {
@@ -818,17 +825,60 @@ public class CameraEffects {
             finaleWakeStop();
             return new float[]{0F, 0F};
         }
-        float roll = WAKE_ROLL_DEG, pitch = WAKE_PITCH_DEG;
+        float full = 1F;                       // 1 = lying low, 0 = the normal height
+        float roll = WAKE_ROLL_DEG, pitch = 0F;
         if (t >= WAKE_LIE_SEC) {
-            float p = (t - WAKE_LIE_SEC) / len;
+            float r = t - WAKE_LIE_SEC;
+            float p = r / len;
             if (p < WAKE_TURN_SHARE) {
-                roll = WAKE_ROLL_DEG * (1F - twitch(p / WAKE_TURN_SHARE, 4));
+                float k = p / WAKE_TURN_SHARE;
+                roll = WAKE_ROLL_DEG * (1F - k * k * (3F - 2F * k));      // smooth
             } else {
                 roll = 0F;
-                pitch = WAKE_PITCH_DEG * (1F - twitch((p - WAKE_TURN_SHARE) / (1F - WAKE_TURN_SHARE), 3));
+                float k = (p - WAKE_TURN_SHARE) / (1F - WAKE_TURN_SHARE);
+                full = 1F - k * k * (3F - 2F * k);                          // smooth lift
+            }
+            // rare, very short, sharp, high-frequency bursts (only in the turning phase and a little in the lift)
+            for (int i = 0; i < burstAt.length; i++) {
+                float u = r - burstAt[i];
+                if (u < 0F || u > burstLen[i]) continue;
+                float env = (float) Math.sin(Math.PI * u / burstLen[i]);
+                float w = 2F * (float) Math.PI * 34F;                       // about 34 Hz
+                roll += 1.5F * env * (float) Math.sin(w * u + burstPh[i]);
+                pitch += 1.0F * env * (float) Math.sin(w * 1.3F * u + burstPh[i] * 2F);
             }
         }
+        wakeDrop = full;
         return new float[]{pitch, roll};
+    }
+
+    private static java.lang.reflect.Method setPosMethod;
+    private static boolean setPosSearched;
+
+    /** lowers the real camera (the event gives only the angles): Camera.setPosition(x, y, z) through reflection; if it is not found, the camera stays at the eye height. */
+    private static void lowerCamera(net.minecraft.client.Camera cam, float full) {
+        if (full <= 0.001F) return;
+        try {
+            if (!setPosSearched) {
+                setPosSearched = true;
+                for (java.lang.reflect.Method m : net.minecraft.client.Camera.class.getDeclaredMethods()) {
+                    Class<?>[] pt = m.getParameterTypes();
+                    if (pt.length == 3 && pt[0] == double.class && pt[1] == double.class && pt[2] == double.class
+                            && (m.getName().equals("setPosition") || m.getName().equals("m_90584_"))) {
+                        m.setAccessible(true);
+                        setPosMethod = m;
+                        break;
+                    }
+                }
+            }
+            if (setPosMethod == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null) return;
+            float drop = Math.max(0F, mc.player.getEyeHeight() - WAKE_LIE_EYE) * full;
+            net.minecraft.world.phys.Vec3 pos = cam.getPosition();
+            setPosMethod.invoke(cam, pos.x, pos.y - drop, pos.z);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** the flash of Escape while there is static on the screen (colour split, bend of the frame, a piece of Static Heavy): half a second. */
@@ -1511,6 +1561,7 @@ public class CameraEffects {
         float[] wake = wakeAngles(now);
         e.setPitch(e.getPitch() + bobY + Mth.lerp(closeK, swayY, figY) + extra * 0.5F * ny + wake[0]);
         e.setRoll(e.getRoll() + bobR + extra * 0.4F * fastNoise(t, 37) + wake[1]);
+        if (wakeOn) lowerCamera(e.getCamera(), wakeDrop);
     }
 
     /** true between onFov and onCameraAngles of one frame: the player's option "view bobbing" is switched off just for the world render. */
