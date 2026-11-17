@@ -53,7 +53,7 @@ public class CameraHud {
     /** Film grain strength when the action starts: the grain smoothly returns to the original value. */
     private static final float GRAIN_ALPHA_MAX = 0.20F;
     private static final int GRAIN_PIXEL_SIZE = 1;       // 1 = one grain dot per screen pixel (finest)
-    private static final int BLINK_MS = 500;             // REC text blink interval
+    private static final int BLINK_MS = 1000;            // REC text blink interval (not used any more: the blink follows the seconds of the timer)
     private static final float CELL = 3F;                // bending mesh cell size in reference pixels
 
     private static final int GRAY_EDGE = 0xB0FFFFFF;   // outlines of battery and zoom bar (original: white, about 69% opaque)
@@ -187,7 +187,7 @@ public class CameraHud {
         float s = h / (float) REF_H;
         int refW = Math.round(w / s);
         float dpr = s * (float) mc.getWindow().getGuiScale();   // device pixels per reference pixel
-        boolean blinkOn = (System.currentTimeMillis() / BLINK_MS) % 2 == 0;
+        boolean blinkOn = (recTicks / 20) % 2 == 0;        // like the original: one second REC is seen, the next second it is not, in step with the timer
 
         // motion blur of the strong shake: the picture is mixed with the previous one (before it is bent, so the history is the plain picture)
         drawMotionBlur(ps, w, h);
