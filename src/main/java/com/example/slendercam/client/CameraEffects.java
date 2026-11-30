@@ -119,6 +119,15 @@ public class CameraEffects {
     private static final float RUN_BOB_DEG = 2.8F;
     /** the rocking of the picture when running (back to the value that was already close to the original; the formula of the original gives even less). */
     private static final float RUN_ROCK_DEG = 1.6F;
+    // ---- SPRINT (NEW, CameraSprint.txt): the run after a screamer of Slenderman (the Slenderman mod puts a speed modifier with this id on the player) ----
+    private static final java.util.UUID SPRINT_ID = java.util.UUID.fromString("5b0d6a1e-3c2f-4a77-9d4e-51e0a7b1c0de");
+    /** false = no sprint here (the view behaves as in the run). */
+    private static final boolean SPRINT_ENABLED = true;
+    /** the bounce and the rock of the view in the sprint (CameraSprint.txt: the vertical bob is a little bigger than in CameraRun.txt, about x1.2). */
+    private static final float SPRINT_BOB_DEG = RUN_BOB_DEG * 1.2F;
+    private static final float SPRINT_ROCK_DEG = RUN_ROCK_DEG * 1.2F;
+    /** the sprint widens the field of view (the game does it by itself with the speed), but never more than this part of the normal field of view. */
+    private static final float SPRINT_FOV_CAP = 1.22F;
     /** CameraRun.txt RotationStrafeRoll 0.01: the view leans a very little to the side when running sideways (degrees per block/second to the right; through a soft spring). The original gives about 0.09 degrees at 5.6 blocks/second. */
     private static final float STRAFE_ROLL_DEG = 0.016F;
     /** the soft spring of the camera (PositionSpring / RotationSpring: stiffness 0.01, damping 0.25 per 1/60 s = about 6 rad/s, no overshoot). */
@@ -1374,7 +1383,7 @@ public class CameraEffects {
         return landRoll;
     }
     private static long strafeNs;
-    private static float ownPhase, ownMove, ownRun;
+    private static float ownPhase, ownMove, ownRun, ownSprint;
     private static long ownNs;
     private static java.lang.reflect.Method gaitM;
     private static boolean gaitTried;
@@ -1402,10 +1411,18 @@ public class CameraEffects {
         float k = Math.min(1F, dt * 8F);
         ownMove += ((moving ? 1F : 0F) - ownMove) * k;
         ownRun += ((running ? 1F : 0F) - ownRun) * k;
+        ownSprint += ((running && sprintMode(mc) ? 1F : 0F) - ownSprint) * k;
         // fixed pace: a step every 0.8 s walking, every 0.6 s running (a swing = two steps)
-        if (moving) ownPhase += dt * Mth.lerp(ownRun, 6.2831853F / 1.6F, 6.2831853F / 1.2F);
+        if (moving) ownPhase += dt * Mth.lerp(ownSprint, Mth.lerp(ownRun, 6.2831853F / 1.6F, 6.2831853F / 1.2F), 6.2831853F / 1.0F);
         if (ownPhase > 6.2831853F) ownPhase -= 6.2831853F;
-        return new float[]{ownPhase, ownMove, ownRun, 1F};
+        return new float[]{ownPhase, ownMove, ownRun, 1F, ownSprint};
+    }
+
+    /** the Slenderman mod has made the run a sprint: the player has the speed modifier with SPRINT_ID. */
+    private static boolean sprintMode(Minecraft mc) {
+        if (!SPRINT_ENABLED || mc.player == null) return false;
+        net.minecraft.world.entity.ai.attributes.AttributeInstance a = mc.player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        return a != null && a.getModifier(SPRINT_ID) != null;
     }
 
     private static int lastStepK;
@@ -1495,6 +1512,7 @@ public class CameraEffects {
         // (the hand goes right - the view goes left). The pace follows the real speed (Slowness 1 / 2 slows it down).
         float[] g = gaitState(mc);
         float gp = g[0], gMove = g[1], gRun = g[2];
+        float gSprint = SPRINT_ENABLED && g.length > 4 ? g[4] : 0F;
         float idleX = (float) Math.sin(now * 0.002) * 0.25F;
         float idleY = (float) Math.cos(now * 0.0015) * 0.15F;
         float idleK = 1F - gMove;
@@ -1505,9 +1523,9 @@ public class CameraEffects {
         float s1 = (float) Math.sin(gp);
         float bounce = s1 * s1 - 0.5F;                                       // -0.5..0.5, two bounces per stride
         float walkY = bounce * WALK_BOB_DEG;
-        float runY = bounce * RUN_BOB_DEG;
+        float runY = Mth.lerp(gSprint, bounce * RUN_BOB_DEG, bounce * SPRINT_BOB_DEG);
         float walkR = s1 * WALK_ROCK_DEG;
-        float runR = s1 * RUN_ROCK_DEG;
+        float runR = Mth.lerp(gSprint, s1 * RUN_ROCK_DEG, s1 * SPRINT_ROCK_DEG);
         bobX = 0F;                                                           // no sideways turning of the view
         bobY = Mth.lerp(gRun, walkY, runY) * gMove + idleY * idleK;
         bobR = Mth.lerp(gRun, walkR, runR) * gMove + idleX * idleK;
@@ -1583,6 +1601,8 @@ public class CameraEffects {
         if (z > 0.001F) {
             fov = fov / (1.0 + (ZOOM_MAX - 1.0) * z);
         }
+        // the sprint: the game widens the view with the speed; here it is only limited (smoothly, the game's own smoothing stays)
+        if (sprintMode(mc)) fov = Math.min(fov, mc.options.fov().get() * (double) SPRINT_FOV_CAP);
         e.setFOV(fov);
     }
 }
