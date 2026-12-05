@@ -469,9 +469,11 @@ public class CameraEffects {
         }
         if (mc.player != null && (mc.player.isDeadOrDying() || deathPhase >= 2)) diedSeen = true;
 
-        boolean cam = mc.player != null && mc.level != null && CameraHud.active();
+        boolean realCam = mc.player != null && mc.level != null && CameraHud.active();
+        // the distortions of the sanity loss also work without the camera in the hand (switch: EFFECTS_WITHOUT_CAMERA)
+        boolean cam = mc.player != null && mc.level != null && CameraHud.fx();
 
-        boolean zoomKey = cam && mc.screen == null && ClientModEvents.ZOOM_KEY.isDown();
+        boolean zoomKey = realCam && mc.screen == null && ClientModEvents.ZOOM_KEY.isDown();
         if (zoomKey && !zoomKeyPrev) {
             mc.getSoundManager().play(SimpleSoundInstance.forUI(SlenderCamMod.ZOOM_ON.get(), 1.0F, ZOOM_SOUND_VOLUME));
         } else if (!zoomKey && zoomKeyPrev && zoomNow > 0.05F) {
@@ -661,6 +663,14 @@ public class CameraEffects {
         else manageGlitchLayers(mc, near);
     }
 
+    /** true: the sanity-loss distortions (shake, bend, motion blur, grain) and the waking up also work WITHOUT the camera in the hand. */
+    public static final boolean EFFECTS_WITHOUT_CAMERA = true;
+
+    /** something is to be seen right now that is allowed without the camera (so the HUD layer has to draw the picture effects). */
+    static boolean visibleWithoutCamera() {
+        return EFFECTS_WITHOUT_CAMERA && (sanity > 0.02F || finaleRun || wakeOn || tpActive() || flash > 0.02F || blurLevel > 0.01F);
+    }
+
     private static void syncMirrors() {
         intensity = INTENSITY.v;
         hudPressure = HUD.v;
@@ -743,7 +753,7 @@ public class CameraEffects {
     public static void finaleFlash() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
-        boolean cam = CameraHud.active();
+        boolean cam = CameraHud.fx();
         setFinaleRun(false);
         stopOwnSounds(mc);
         resetState();
@@ -761,7 +771,7 @@ public class CameraEffects {
     public static void finaleBlackFlash() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
-        boolean cam = CameraHud.active();
+        boolean cam = CameraHud.fx();
         setFinaleRun(false);
         stopOwnSounds(mc);
         resetState();
@@ -795,7 +805,7 @@ public class CameraEffects {
     private static float wakeDrop;                                     // how far the camera is below the normal eye now (blocks)
 
     public static void finaleWakeStart() {
-        if (!CameraHud.active()) return;
+        if (!CameraHud.fx()) return;
         wakeOn = true;
         wakeFoleyPlayed = false;
         wakeStartMs = System.currentTimeMillis();
@@ -951,7 +961,7 @@ public class CameraEffects {
     /** a flash of the teleport during the runs (the layers of the static go on): 0.5-1 s of colour split + grain + a piece of Static Heavy. */
     public static void finaleTeleportFlash() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || !CameraHud.active()) return;
+        if (mc.player == null || mc.level == null || !CameraHud.fx()) return;
         long now = System.currentTimeMillis();
         long ms = 500L + (long) (HUD_RNG.nextFloat() * 500L);          // 0.5 .. 1 s
         GlitchPort.rerollClip();                                       // after the flash the randomizer draws a new staticglitch file
@@ -1019,7 +1029,7 @@ public class CameraEffects {
             frameHorizontal = 28F * teleportSignY;
             frameVerticalBend = 19F * teleportSignX;
             frameHorizontalBend = 17F * teleportSignY;
-        } else if (finaleRun && CameraHud.active()) {
+        } else if (finaleRun && CameraHud.fx()) {
             // the runs: the bend of the frame is as strong as it gets and keeps jumping to a new pose (like the stuck bend after turning away)
             // the bend is fixed in one pose (he is not in view); it changes only at the moment we turn to him
             if (finalePoseMs == 0L || (seenNow && !finalePrevSeen)) { newPose(1F); finalePoseMs = now; }
@@ -1498,10 +1508,11 @@ public class CameraEffects {
             vanillaBobSwitched = false;
             mc.options.bobView().set(true);
         }
-        if (!CameraHud.active() || mc.player == null) {
+        if (!CameraHud.fx() || mc.player == null) {
             blurLevel = 0F;
             return;
         }
+        final boolean realCam = CameraHud.active();   // walking bob / rocking / leaning belong to the camera only
 
         long now = System.currentTimeMillis();
         float bobX;   // yaw (left-right)
@@ -1544,6 +1555,7 @@ public class CameraEffects {
             bobR += strafeRoll;
         }
         bobR += landingRoll(mc);
+        if (!realCam) { bobX = 0F; bobY = 0F; bobR = 0F; }   // no camera: only the sanity shake and the waking up
 
         // ---- shaking of the view (the picture only, no zoom): its shape depends on the distance to him, the strength on the sanity
         //   CLOSE: the picture shakes very fast along a VERTICAL FIGURE EIGHT (the infinity sign standing up);

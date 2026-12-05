@@ -108,6 +108,14 @@ public class CameraHud {
                 || focusHidesCamera(mc));
     }
 
+    /** the camera in the hand, or (switch) just a player in first person: the sanity effects are allowed. */
+    static boolean fx() {
+        if (active()) return true;
+        Minecraft mc = Minecraft.getInstance();
+        return CameraEffects.EFFECTS_WITHOUT_CAMERA && mc.player != null && mc.level != null
+                && mc.options.getCameraType().isFirstPerson();
+    }
+
     private static java.lang.reflect.Method savedOffM;
     private static boolean savedOffTried;
 
@@ -174,7 +182,8 @@ public class CameraHud {
     }
 
     public static void render(ForgeGui gui, PoseStack ps, float partialTick, int w, int h) {
-        if (!active()) return;
+        boolean real = active();
+        if (!real && !(fx() && CameraEffects.visibleWithoutCamera())) return;
         Minecraft mc = Minecraft.getInstance();
 
         // New frame deformation values (fast twitches are computed here, once per rendered frame).
@@ -200,7 +209,8 @@ public class CameraHud {
         drawBentScene(ps, refW);
         ps.popPose();
 
-        drawGrain(ps, w, h, gi, tg);
+        drawGrain(ps, w, h, gi, tg, real);
+        if (!real) return;                                 // no camera: no vignette, no frame, no HUD
         drawVignette(ps, w, h);
 
         ps.pushPose();
@@ -977,7 +987,7 @@ public class CameraHud {
         return SCRATCH_GAIN * GlitchPort.scratchMax() * scratchOp * scratchFlick;
     }
 
-    private static void drawGrain(PoseStack ps, int w, int h, float gi, float fl) {
+    private static void drawGrain(PoseStack ps, int w, int h, float gi, float fl, boolean real) {
         Minecraft mc = Minecraft.getInstance();
         double g = mc.getWindow().getGuiScale();
         int regionW = Math.max(1, (int) Math.round(w * g));
@@ -999,7 +1009,7 @@ public class CameraHud {
             return;
         }
 
-        float grainI = GRAIN_GAIN * GlitchPort.grainMax();       // calm = the cache value, rises with the sanity loss
+        float grainI = GRAIN_GAIN * (real ? GlitchPort.grainMax() : Math.max(0F, GlitchPort.grainMax() - GlitchPort.NOISE_CACHE));   // no camera: no calm grain, only what the sanity loss adds       // calm = the cache value, rises with the sanity loss
         float scratchI = updateScratches();
         if (grainI <= 0.002F && scratchI <= 0.002F) return;
 
