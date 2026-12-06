@@ -31,7 +31,7 @@ import net.minecraft.util.RandomSource;
  *   san3 = static_heavy_full    from 60 %: volume (I - 60) / 40, muted by the dice
  *   static glitch = static_glitch_orig  from 65 %: stutters at first (own chance, 35 % at 65 %), one straight track from 70 %,
  *                      and it thins out again below 70 % and is gone below 65 %; volume 0.5, muted by the dice
- * Static glitch, as heard in the original: 0..60 % - a 60 ms piece of a random file every 5 s exactly; 60..65 % in view - 1 s of a file,
+ * Static glitch, as heard in the original: 0..60 % - a 60 ms piece of a random file every 5 s exactly; 60..65 % (in view or not) - 1 s of a file,
  * 3 s of silence; from 65 % in view - the drawn file goes on as one straight track (see PULSE_* / BAND_* below).
  * (This assignment of the files to the slots is what the ear says; the names of the slots are those of the original.)
  * The sound engine of Minecraft changes volumes only once per game tick (20 times a second), so the sound layers see the
@@ -422,8 +422,8 @@ final class GlitchPort {
             stopPulse(sm);
             // ONE straight track only from VARIANT_FROM_LOSS and only while he is in view (or in the finale runs)
             boolean keep = (inSeen || holdClip) && glitchIntensity >= VARIANT_FROM_LOSS;
-            // 60..65 % while he is in view: a drawn file plays BAND_PLAY_MS, then is silent for BAND_PAUSE_MS, again and again
-            boolean band = BAND_ENABLED && inSeen && !keep && glitchIntensity < VARIANT_FROM_LOSS;
+            // 60..65 % (in view or not, so also while the sanity comes back): a drawn file plays BAND_PLAY_MS, then is silent for BAND_PAUSE_MS, again and again
+            boolean band = BAND_ENABLED && !keep && glitchIntensity < VARIANT_FROM_LOSS;
             if (rerollRequested) {
                 rerollRequested = false;
                 if (clip != null) { sm.stop(clip); clip = null; }
@@ -484,7 +484,7 @@ final class GlitchPort {
     static final long PULSE_EVERY_MS = 5000L;     // exactly every 5 s
     static final long PULSE_MS = 60L;             // a piece of 60 ms (cut every rendered frame, see cutPulse)
     static final boolean BAND_ENABLED = true;
-    static final long BAND_PLAY_MS = 1000L;       // 60..65 %, in view: 1 s of the file ...
+    static final long BAND_PLAY_MS = 1000L;       // 60..65 %, in view or not: 1 s of the file ...
     static final long BAND_PAUSE_MS = 3000L;      // ... then 3 s of silence
     private static long pulseNextMs, pulseEndMs, bandStartMs;
     private static GlitchClip pulseInst;
