@@ -31,6 +31,8 @@ import net.minecraft.util.RandomSource;
  *   san3 = static_heavy_full    from 60 %: volume (I - 60) / 40, muted by the dice
  *   static glitch = static_glitch_orig  from 65 %: stutters at first (own chance, 35 % at 65 %), one straight track from 70 %,
  *                      and it thins out again below 70 % and is gone below 65 %; volume 0.5, muted by the dice
+ * Static glitch, as heard in the original: 0..60 % - a 60 ms piece of a random file every 5 s exactly; 60..65 % in view - 1 s of a file,
+ * 3 s of silence; from 65 % in view - the drawn file goes on as one straight track (see PULSE_* / BAND_* below).
  * (This assignment of the files to the slots is what the ear says; the names of the slots are those of the original.)
  * The sound engine of Minecraft changes volumes only once per game tick (20 times a second), so the sound layers see the
  * state of the last step before the tick; if a Revert happened between two ticks, staticglitch is still cut and restarted.
@@ -344,6 +346,8 @@ final class GlitchPort {
         if (glitchInst != null) sm.stop(glitchInst);
         if (medOrig != null) sm.stop(medOrig);
         if (clip != null) sm.stop(clip);
+        if (pulseInst != null) sm.stop(pulseInst);
+        pulseInst = null; pulseNextMs = 0L; bandStartMs = 0L;
         medOrig = null; clip = null; clipName = null;
         light = null; heavy = null; glitchLoop = null; mediumInst = null; glitchInst = null;
     }
@@ -413,14 +417,38 @@ final class GlitchPort {
         //  Apply starts a drawn file from the beginning when nothing plays, every Revert cuts it - EXCEPT while he is in view:
         //  then the drawn file keeps playing (looped) until we look away; out of view the randomizer draws again
         //  (at every start, and with a small chance while a file plays).
+        long nowMs = System.currentTimeMillis();
         if (glitchIntensity > 0F && glitchIntensity >= GLITCH_FROM_LOSS && GLITCH_SCALE > 0F) {
-            boolean keep = inSeen || holdClip;
+            stopPulse(sm);
+            // ONE straight track only from VARIANT_FROM_LOSS and only while he is in view (or in the finale runs)
+            boolean keep = (inSeen || holdClip) && glitchIntensity >= VARIANT_FROM_LOSS;
+            // 60..65 % while he is in view: a drawn file plays BAND_PLAY_MS, then is silent for BAND_PAUSE_MS, again and again
+            boolean band = BAND_ENABLED && inSeen && !keep && glitchIntensity < VARIANT_FROM_LOSS;
             if (rerollRequested) {
                 rerollRequested = false;
                 if (clip != null) { sm.stop(clip); clip = null; }
                 clipName = null;
             }
+            if (band) {
+                if (bandStartMs == 0L) bandStartMs = nowMs;
+                long phase = (nowMs - bandStartMs) % (BAND_PLAY_MS + BAND_PAUSE_MS);
+                boolean playingB = clip != null && !CameraEffects.needsStart(sm, clip);
+                if (phase < BAND_PLAY_MS) {
+                    if (!playingB) {
+                        clipName = drawVariant();                      // a new file every time; if 65 % comes while he is in view, this one goes on as the straight track
+                        clip = new GlitchClip(clipName, false);
+                        CameraEffects.startLoop(sm, clip);
+                    }
+                } else if (clip != null) {
+                    sm.stop(clip); clip = null;                        // the pause (clipName is kept)
+                }
+                return;
+            }
+            bandStartMs = 0L;
             boolean playing = clip != null && !CameraEffects.needsStart(sm, clip);
+            if (keep && playing && !clip.isLooping()) {                // the file of the 60..65 % rhythm becomes the straight track
+                sm.stop(clip); clip = null; playing = false;
+            }
             if (playing && !keep && (cut || clip.isLooping() || System.currentTimeMillis() >= clipSwapAtMs)) {
                 sm.stop(clip); clip = null; playing = false; clipName = null;
             }
@@ -430,8 +458,46 @@ final class GlitchPort {
                 clipSwapAtMs = System.currentTimeMillis() + CLIP_SWAP_MIN_MS + (long) (RNG.nextFloat() * (CLIP_SWAP_MAX_MS - CLIP_SWAP_MIN_MS));
                 CameraEffects.startLoop(sm, clip);
             }
-        } else if (clip != null) {
-            sm.stop(clip); clip = null; clipName = null;
+        } else {
+            if (clip != null) { sm.stop(clip); clip = null; clipName = null; }
+            bandStartMs = 0L;
+            // 0..60 % (while there are distortions): a piece of a random Static Glitch file of PULSE_MS every PULSE_EVERY_MS exactly
+            if (PULSE_ENABLED && glitchIntensity > 0F && GLITCH_SCALE > 0F) {
+                if (pulseNextMs == 0L) pulseNextMs = nowMs + PULSE_EVERY_MS;
+                if (nowMs >= pulseNextMs) {
+                    pulseNextMs += PULSE_EVERY_MS;
+                    if (pulseNextMs <= nowMs) pulseNextMs = nowMs + PULSE_EVERY_MS;   // after a long pause: no burst of catch-up pieces
+                    if (pulseInst != null) sm.stop(pulseInst);
+                    pulseInst = new GlitchClip(ALL_CLIPS[RNG.nextInt(ALL_CLIPS.length)], false);
+                    pulseEndMs = nowMs + PULSE_MS;
+                    sm.play(pulseInst);
+                }
+            } else {
+                stopPulse(sm);
+                pulseNextMs = 0L;
+            }
+        }
+    }
+
+    // ---- Static Glitch below 60 % of lost sanity and the rhythm at 60..65 % (as heard in the original; every number can be changed here)
+    static final boolean PULSE_ENABLED = true;
+    static final long PULSE_EVERY_MS = 5000L;     // exactly every 5 s
+    static final long PULSE_MS = 60L;             // a piece of 60 ms (cut every rendered frame, see cutPulse)
+    static final boolean BAND_ENABLED = true;
+    static final long BAND_PLAY_MS = 1000L;       // 60..65 %, in view: 1 s of the file ...
+    static final long BAND_PAUSE_MS = 3000L;      // ... then 3 s of silence
+    private static long pulseNextMs, pulseEndMs, bandStartMs;
+    private static GlitchClip pulseInst;
+
+    private static void stopPulse(SoundManager sm) {
+        if (pulseInst != null) { sm.stop(pulseInst); pulseInst = null; }
+    }
+
+    /** every rendered frame: the 60 ms piece is cut as soon as its time is over. */
+    static void cutPulse(Minecraft mc) {
+        if (pulseInst != null && System.currentTimeMillis() >= pulseEndMs) {
+            mc.getSoundManager().stop(pulseInst);
+            pulseInst = null;
         }
     }
 

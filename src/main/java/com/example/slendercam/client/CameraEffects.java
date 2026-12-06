@@ -1047,6 +1047,7 @@ public class CameraEffects {
         if (e.phase != TickEvent.Phase.START) return;
         stopFinishedTicks(System.currentTimeMillis());
         cutBlip(Minecraft.getInstance());
+        GlitchPort.cutPulse(Minecraft.getInstance());
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.level != null) GlitchPort.advance(System.nanoTime(), mc.isPaused());   // 50 steps a second like FixedUpdate
     }
