@@ -298,7 +298,7 @@ final class GlitchPort {
     private static long glitchStartMs;
 
     private static SoundEvent event(String name) {
-        return new SoundEvent(new ResourceLocation(NS, name));
+        return net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new ResourceLocation(NS, name));
     }
 
     /** a looping whole track whose volume follows the dice. Loops are muted, not paused, like the audio sources of the original. */

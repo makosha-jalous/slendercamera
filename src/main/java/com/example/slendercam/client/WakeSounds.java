@@ -31,7 +31,7 @@ final class WakeSounds {
     /** one piece of the foley of the camera (foley_1, foley_2 or foley_5), once. */
     static void playFoley(String name) {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
-                new SoundEvent(new ResourceLocation(NS, name)), 1.0F, 1.0F));
+                net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new ResourceLocation(NS, name)), 1.0F, 1.0F));
     }
 
     private static final class WindLoop extends AbstractTickableSoundInstance {
@@ -39,7 +39,7 @@ final class WakeSounds {
         private boolean fading;
 
         WindLoop(float volume) {
-            super(new SoundEvent(new ResourceLocation(NS, "wake_wind")), SoundSource.MASTER, SoundInstance.createUnseededRandom());
+            super(net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new ResourceLocation(NS, "wake_wind")), SoundSource.MASTER, SoundInstance.createUnseededRandom());
             this.full = volume;
             this.looping = true;
             this.delay = 0;

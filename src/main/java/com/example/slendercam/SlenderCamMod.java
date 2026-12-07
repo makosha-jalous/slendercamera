@@ -2,7 +2,8 @@ package com.example.slendercam;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
@@ -19,7 +20,7 @@ public class SlenderCamMod {
     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, ID);
 
     public static final RegistryObject<Item> CAMERA = ITEMS.register("camera",
-            () -> new Item(new Item.Properties().stacksTo(1).tab(CreativeModeTab.TAB_MISC)));
+            () -> new Item(new Item.Properties().stacksTo(1)));
 
     public static final RegistryObject<SoundEvent> STATIC_MEDIUM = sound("static_medium");
     public static final RegistryObject<SoundEvent> STATIC_MEDIUM_PIECE = sound("static_medium_piece");
@@ -36,12 +37,15 @@ public class SlenderCamMod {
     public static final RegistryObject<SoundEvent> ZOOM_OFF = sound("zoom_off");
 
     private static RegistryObject<SoundEvent> sound(String name) {
-        return SOUNDS.register(name, () -> new SoundEvent(new ResourceLocation(ID, name)));
+        return SOUNDS.register(name, () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new ResourceLocation(ID, name)));
     }
 
     public SlenderCamMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ITEMS.register(bus);
         SOUNDS.register(bus);
+        bus.addListener((BuildCreativeModeTabContentsEvent e) -> {
+            if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) e.accept(CAMERA);
+        });
     }
 }

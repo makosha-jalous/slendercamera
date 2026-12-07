@@ -12,9 +12,9 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Matrix4f;
+import org.joml.Matrix4f;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiComponent;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
@@ -181,7 +181,8 @@ public class CameraHud {
         }
     }
 
-    public static void render(ForgeGui gui, PoseStack ps, float partialTick, int w, int h) {
+    public static void render(ForgeGui gui, GuiGraphics gg, float partialTick, int w, int h) {
+        PoseStack ps = gg.pose();
         boolean real = active();
         if (!real && !(fx() && CameraEffects.visibleWithoutCamera())) return;
         Minecraft mc = Minecraft.getInstance();
@@ -1000,7 +1001,7 @@ public class CameraHud {
             RenderSystem.setShader(GameRenderer::getPositionTexShader);
             RenderSystem.setShaderTexture(0, GRAIN_BURST);
             RenderSystem.setShaderColor(1F, 1F, 1F, 0.90F + 0.07F * RND.nextFloat());
-            GuiComponent.blit(ps, 0, 0, w, h, RND.nextInt(GRAIN_TEX_SIZE), RND.nextInt(GRAIN_TEX_SIZE), regionW, rh, GRAIN_TEX_SIZE, GRAIN_TEX_SIZE);
+            GuiCompat.blit(ps, 0, 0, w, h, RND.nextInt(GRAIN_TEX_SIZE), RND.nextInt(GRAIN_TEX_SIZE), regionW, rh, GRAIN_TEX_SIZE, GRAIN_TEX_SIZE);
             RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
             RenderSystem.disableBlend();
             // ... and the scratches of the original are seen together with it
@@ -1050,10 +1051,10 @@ public class CameraHud {
         RenderSystem.setShaderColor(intensity, intensity, intensity, 1F);
         GL14.glBlendEquation(GL14.GL_FUNC_ADD);
         RenderSystem.setShaderTexture(0, pos);
-        GuiComponent.blit(ps, 0, ya, w, yb - ya, u0, vv, regionW, regionH, texSize, texSize);
+        GuiCompat.blit(ps, 0, ya, w, yb - ya, u0, vv, regionW, regionH, texSize, texSize);
         GL14.glBlendEquation(GL14.GL_FUNC_REVERSE_SUBTRACT);
         RenderSystem.setShaderTexture(0, neg);
-        GuiComponent.blit(ps, 0, ya, w, yb - ya, u0, vv, regionW, regionH, texSize, texSize);
+        GuiCompat.blit(ps, 0, ya, w, yb - ya, u0, vv, regionW, regionH, texSize, texSize);
         GL14.glBlendEquation(GL14.GL_FUNC_ADD);
     }
 }

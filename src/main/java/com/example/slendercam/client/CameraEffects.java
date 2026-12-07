@@ -904,7 +904,7 @@ public class CameraEffects {
 
     private static void playHeavyPiece(Minecraft mc, long now, long ms) {
         SimpleSoundInstance heavyPiece = SimpleSoundInstance.forUI(
-                new SoundEvent(new net.minecraft.resources.ResourceLocation("slendercamfx", "static_heavy_full")), 1.0F, MASTER_VOLUME);
+                net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new net.minecraft.resources.ResourceLocation("slendercamfx", "static_heavy_full")), 1.0F, MASTER_VOLUME);
         mc.getSoundManager().play(heavyPiece);
         ACTIVE_TICKS.add(new TickSound(heavyPiece, now + ms));
     }
@@ -1082,7 +1082,7 @@ public class CameraEffects {
             double len = d.length();
             if (len < 0.5) return true;
             if (look.dot(d.scale(1.0 / len)) < SEEN_COS) continue;
-            BlockHitResult r = p.level.clip(new ClipContext(eye, pt,
+            BlockHitResult r = p.level().clip(new ClipContext(eye, pt,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
             if (r.getType() == HitResult.Type.MISS || r.getLocation().distanceToSqr(pt) < 0.25) return true;
         }
@@ -1206,7 +1206,7 @@ public class CameraEffects {
     private static void playBlip(Minecraft mc) {
         SoundManager sm = mc.getSoundManager();
         if (blipInst != null) sm.stop(blipInst);
-        net.minecraft.sounds.SoundEvent ev = new net.minecraft.sounds.SoundEvent(
+        net.minecraft.sounds.SoundEvent ev = net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
                 new net.minecraft.resources.ResourceLocation("slendercamfx", BLIP_FILES[HUD_RNG.nextInt(BLIP_FILES.length)]));
         blipInst = net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(ev, 1.0F, MASTER_VOLUME);
         sm.play(blipInst);
@@ -1356,7 +1356,7 @@ public class CameraEffects {
         else if (drop >= LAND_BIG_DROP) name = "landing_2";
         else name = mc.level.canSeeSky(mc.player.blockPosition()) ? "landing_light" : "landing_mid";
         mc.getSoundManager().play(SimpleSoundInstance.forUI(
-                new SoundEvent(new ResourceLocation("slendercamland", name)), 1.0F, LANDING_VOLUME));
+                net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new ResourceLocation("slendercamland", name)), 1.0F, LANDING_VOLUME));
     }
 
     private static float landSmooth(float x) { x = Math.max(0F, Math.min(1F, x)); return x * x * (3F - 2F * x); }
