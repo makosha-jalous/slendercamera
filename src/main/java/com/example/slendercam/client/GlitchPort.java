@@ -9,7 +9,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 
 
 /**
@@ -54,7 +53,7 @@ final class GlitchPort {
     /** the chromatic aberration of the original goes up to 1.5 * 100 + 50 = 200. */
     static final float CHROMA_FULL = 200F;
 
-    private static final RandomSource RNG = RandomSource.create();
+    private static final java.util.Random RNG = new java.util.Random();
 
     // ---- inputs (set every game tick) ----
     private static float inLoss;              // sanity loss, 0..100 (0 when the camera is down)
@@ -306,7 +305,7 @@ final class GlitchPort {
         private final int kind;      // 1 light, 2 medium, 3 heavy
 
         GateLoop(int kind, String file) {
-            super(event(file), SoundSource.MASTER, RandomSource.create());
+            super(event(file), SoundSource.MASTER);
             this.kind = kind;
             this.looping = true; this.delay = 0; this.volume = 0.0001F;
             this.relative = true; this.attenuation = SoundInstance.Attenuation.NONE;
@@ -362,7 +361,7 @@ final class GlitchPort {
     /** one clip of the Static Glitch layers. Volume 0.5. The plain one plays once (the original restarts it), the group one loops while it is chosen. */
     private static final class GlitchClip extends AbstractTickableSoundInstance {
         GlitchClip(String file, boolean loop) {
-            super(event(file), SoundSource.MASTER, RandomSource.create());
+            super(event(file), SoundSource.MASTER);
             this.looping = loop; this.delay = 0;
             this.volume = Math.max(0.0001F, 0.5F * GLITCH_SCALE * CameraEffects.MASTER_VOLUME);
             this.relative = true; this.attenuation = SoundInstance.Attenuation.NONE;
@@ -547,7 +546,7 @@ final class GlitchPort {
     /** the one Static Medium track: volume 0.5, rising from 30 % to 1.0 at 100 %. It is stopped from outside (every Revert below 30 %). */
     private static final class MediumTrack extends AbstractTickableSoundInstance {
         MediumTrack() {
-            super(event("static_medium_full"), SoundSource.MASTER, RandomSource.create());
+            super(event("static_medium_full"), SoundSource.MASTER);
             this.looping = true; this.delay = 0; this.volume = 0.5F * CameraEffects.MASTER_VOLUME;
             this.relative = true; this.attenuation = SoundInstance.Attenuation.NONE;
         }

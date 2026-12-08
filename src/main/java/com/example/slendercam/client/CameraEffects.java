@@ -10,7 +10,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
@@ -18,7 +17,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.client.event.EntityViewRenderEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -40,7 +39,7 @@ public class CameraEffects {
     private static final java.util.Set<String> MISSING = new java.util.HashSet<>();
 
     private static boolean isSlender(Entity e) {
-        return SLENDER.equals(ForgeRegistries.ENTITY_TYPES.getKey(e.getType()));
+        return SLENDER.equals(ForgeRegistries.ENTITIES.getKey(e.getType()));
     }
 
     /** calls a public no-argument method of the Slenderman entity by name; null if there is no such method. */
@@ -290,7 +289,7 @@ public class CameraEffects {
     /** 0..1: how strongly the picture is smeared now (read by CameraHud). */
     public static float motionBlur() { return blurLevel; }
 
-    private static final RandomSource HUD_RNG = RandomSource.create();
+    private static final java.util.Random HUD_RNG = new java.util.Random();
     private static int glitchCooldown = 60;
 
     private static float frameVertical;
@@ -911,8 +910,8 @@ public class CameraEffects {
 
     // ---- the pause is not allowed while the picture is disturbed
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOW)
-    public static void onScreenOpening(net.minecraftforge.client.event.ScreenEvent.Opening e) {
-        if (!(e.getNewScreen() instanceof net.minecraft.client.gui.screens.PauseScreen)) return;
+    public static void onScreenOpening(net.minecraftforge.client.event.ScreenOpenEvent e) {
+        if (!(e.getScreen() instanceof net.minecraft.client.gui.screens.PauseScreen)) return;
         if (!CameraHud.active() || !(sanity > 0.02F || finaleRun)) return;
         e.setCanceled(true);
         pauseGlitch();
@@ -1097,7 +1096,7 @@ public class CameraEffects {
     private static class GlitchLoop extends AbstractTickableSoundInstance {
         private final int layer;
         GlitchLoop(SoundEvent ev, int layer) {
-            super(ev, SoundSource.MASTER, RandomSource.create());
+            super(ev, SoundSource.MASTER);
             this.layer = layer; this.looping = true; this.delay = 0; this.volume = 0.001F;
             this.relative = true; this.attenuation = SoundInstance.Attenuation.NONE;
         }
@@ -1111,7 +1110,7 @@ public class CameraEffects {
     /** Breathing: see the BREATHING constants; its volume follows breathEnv (about 5 s up, about 5 s down). */
     private static class BreathingLoop extends AbstractTickableSoundInstance {
         BreathingLoop(SoundEvent ev) {
-            super(ev, SoundSource.MASTER, RandomSource.create());
+            super(ev, SoundSource.MASTER);
             this.looping = true; this.delay = 0; this.volume = 0.001F;
             this.relative = true; this.attenuation = SoundInstance.Attenuation.NONE;
         }
@@ -1502,12 +1501,12 @@ public class CameraEffects {
     }
 
     @SubscribeEvent
-    public static void onCameraAngles(ViewportEvent.ComputeCameraAngles e) {
+    public static void onCameraAngles(EntityViewRenderEvent.CameraSetup e) {
         Minecraft mc = Minecraft.getInstance();
         // the vanilla view bobbing was switched off for this frame's world render (see onFov): give the option back at once
         if (vanillaBobSwitched) {
             vanillaBobSwitched = false;
-            mc.options.bobView().set(true);
+            mc.options.bobView = true;
         }
         if (!CameraHud.fx() || mc.player == null) {
             blurLevel = 0F;
@@ -1598,24 +1597,26 @@ public class CameraEffects {
     private static boolean vanillaBobSwitched;
 
     @SubscribeEvent
-    public static void onFov(ViewportEvent.ComputeFov e) {
-        if (!CameraHud.active() || !e.usedConfiguredFov()) return;
+    public static void onFov(EntityViewRenderEvent.FieldOfView e) {
+        if (!CameraHud.active()) return;
+        // 1.18.2 has no "usedConfiguredFov": the call for the hand always gives exactly 70
+        if (e.getFOV() == 70.0D && Minecraft.getInstance().options.fov != 70.0D) return;
         Minecraft mc = Minecraft.getInstance();
         // The vanilla view bobbing (the lift and the tilt of every step) is blocked while the camera is up: it would
         // work against our own bobbing. The game asks for the option AFTER this event and BEFORE onCameraAngles, so it is
         // switched off here and given back there (the player's setting is never changed for good).
-        if (!vanillaBobSwitched && mc.options.bobView().get()) {
+        if (!vanillaBobSwitched && mc.options.bobView) {
             vanillaBobSwitched = true;
-            mc.options.bobView().set(false);
+            mc.options.bobView = false;
         }
         // the vanilla "FOV effects" stay: the view widens a little when running (and narrows with Slowness), as in the game
         double fov = e.getFOV();
-        float z = zoom((float) e.getPartialTick());
+        float z = zoom((float) e.getPartialTicks());
         if (z > 0.001F) {
             fov = fov / (1.0 + (ZOOM_MAX - 1.0) * z);
         }
         // the sprint: the game widens the view with the speed; here it is only limited (smoothly, the game's own smoothing stays)
-        if (sprintMode(mc)) fov = Math.min(fov, mc.options.fov().get() * (double) SPRINT_FOV_CAP);
+        if (sprintMode(mc)) fov = Math.min(fov, mc.options.fov * (double) SPRINT_FOV_CAP);
         e.setFOV(fov);
     }
 }

@@ -4,8 +4,9 @@ import com.example.slendercam.SlenderCamMod;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.ClientRegistry;
+import net.minecraftforge.client.gui.OverlayRegistry;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.client.settings.KeyConflictContext;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -19,12 +20,9 @@ public class ClientModEvents {
             KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z, "key.categories.slendercam");
 
     @SubscribeEvent
-    public static void registerOverlays(RegisterGuiOverlaysEvent e) {
-        e.registerAboveAll("camera", CameraHud::render);
-    }
-
-    @SubscribeEvent
-    public static void registerKeys(RegisterKeyMappingsEvent e) {
-        e.register(ZOOM_KEY);
+    public static void registerOverlays(FMLClientSetupEvent e) {
+        OverlayRegistry.registerOverlayTop("camera", CameraHud::render);
+        ClientRegistry.registerKeyBinding(ZOOM_KEY);
+        ClientRegistry.registerKeyBinding(HudToggle.KEY);
     }
 }

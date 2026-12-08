@@ -3,7 +3,6 @@ package com.example.slendercam.client;
 import com.example.slendercam.SlenderCamMod;
 import net.minecraft.client.KeyMapping;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
@@ -19,9 +18,4 @@ public final class HudToggle {
 
     /** false = while the viewfinder is on, the ordinary interface is hidden (the default); true = it is shown. */
     static boolean showVanilla = false;
-
-    @SubscribeEvent
-    public static void register(RegisterKeyMappingsEvent e) {
-        e.register(KEY);
-    }
 }

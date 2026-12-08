@@ -39,7 +39,7 @@ final class WakeSounds {
         private boolean fading;
 
         WindLoop(float volume) {
-            super(new SoundEvent(new ResourceLocation(NS, "wake_wind")), SoundSource.MASTER, SoundInstance.createUnseededRandom());
+            super(new SoundEvent(new ResourceLocation(NS, "wake_wind")), SoundSource.MASTER);
             this.full = volume;
             this.looping = true;
             this.delay = 0;

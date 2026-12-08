@@ -20,10 +20,9 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.client.gui.ForgeIngameGui;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -143,22 +142,22 @@ public class CameraHud {
     }
 
     @SubscribeEvent
-    public static void hideCrosshair(RenderGuiOverlayEvent.Pre e) {
-        if (active() && e.getOverlay().id().equals(VanillaGuiOverlay.CROSSHAIR.id())) {
+    public static void hideCrosshair(RenderGameOverlayEvent.PreLayer e) {
+        if (active() && e.getOverlay() == ForgeIngameGui.CROSSHAIR_ELEMENT) {
             e.setCanceled(true);
         }
     }
 
     /** While the viewfinder is on, the ordinary bottom interface is hidden (the key H brings it back and hides it again). */
     @SubscribeEvent
-    public static void hideVanillaHud(RenderGuiOverlayEvent.Pre e) {
+    public static void hideVanillaHud(RenderGameOverlayEvent.PreLayer e) {
         if (HudToggle.showVanilla || !active()) return;
-        net.minecraft.resources.ResourceLocation id = e.getOverlay().id();
-        if (id.equals(VanillaGuiOverlay.HOTBAR.id()) || id.equals(VanillaGuiOverlay.PLAYER_HEALTH.id())
-                || id.equals(VanillaGuiOverlay.ARMOR_LEVEL.id()) || id.equals(VanillaGuiOverlay.FOOD_LEVEL.id())
-                || id.equals(VanillaGuiOverlay.AIR_LEVEL.id()) || id.equals(VanillaGuiOverlay.EXPERIENCE_BAR.id())
-                || id.equals(VanillaGuiOverlay.JUMP_BAR.id()) || id.equals(VanillaGuiOverlay.MOUNT_HEALTH.id())
-                || id.equals(VanillaGuiOverlay.ITEM_NAME.id())) {
+        net.minecraftforge.client.gui.IIngameOverlay id = e.getOverlay();
+        if (id == ForgeIngameGui.HOTBAR_ELEMENT || id == ForgeIngameGui.PLAYER_HEALTH_ELEMENT
+                || id == ForgeIngameGui.ARMOR_LEVEL_ELEMENT || id == ForgeIngameGui.FOOD_LEVEL_ELEMENT
+                || id == ForgeIngameGui.AIR_LEVEL_ELEMENT || id == ForgeIngameGui.EXPERIENCE_BAR_ELEMENT
+                || id == ForgeIngameGui.JUMP_BAR_ELEMENT || id == ForgeIngameGui.MOUNT_HEALTH_ELEMENT
+                || id == ForgeIngameGui.ITEM_NAME_ELEMENT) {
             e.setCanceled(true);
         }
     }
@@ -181,7 +180,7 @@ public class CameraHud {
         }
     }
 
-    public static void render(ForgeGui gui, PoseStack ps, float partialTick, int w, int h) {
+    public static void render(ForgeIngameGui gui, PoseStack ps, float partialTick, int w, int h) {
         boolean real = active();
         if (!real && !(fx() && CameraEffects.visibleWithoutCamera())) return;
         Minecraft mc = Minecraft.getInstance();
@@ -341,7 +340,7 @@ public class CameraHud {
                 b.vertex(m, 0F, h, 0F).uv(0F, 0F).endVertex();
                 b.vertex(m, w, h, 0F).uv(1F, 0F).endVertex();
                 b.vertex(m, w, 0F, 0F).uv(1F, 1F).endVertex();
-                BufferUploader.drawWithShader(b.end());
+                Tesselator.getInstance().end();
                 RenderSystem.colorMask(true, true, true, true);
                 RenderSystem.defaultBlendFunc();
                 RenderSystem.disableBlend();
@@ -415,7 +414,7 @@ public class CameraHud {
                         sceneVertex(b, m, xb, ya, refW);
                     }
                 }
-                BufferUploader.drawWithShader(b.end());
+                Tesselator.getInstance().end();
             }
             caScale = 0F;
         } catch (Throwable ignored) {
@@ -486,7 +485,7 @@ public class CameraHud {
                     netVertex(b, m, xb, ya, s, w, h);
                 }
             }
-            BufferUploader.drawWithShader(b.end());
+            Tesselator.getInstance().end();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
             return true;
@@ -588,7 +587,7 @@ public class CameraHud {
     }
 
     private static void endQuads() {
-        BufferUploader.drawWithShader(qb.end());
+        Tesselator.getInstance().end();
         RenderSystem.disableBlend();
         qb = null;
         qm = null;
@@ -919,7 +918,7 @@ public class CameraHud {
                 vigVertex(b, m, xb, ya, i + 1, j);
             }
         }
-        BufferUploader.drawWithShader(b.end());
+        Tesselator.getInstance().end();
         RenderSystem.disableBlend();
     }
 
