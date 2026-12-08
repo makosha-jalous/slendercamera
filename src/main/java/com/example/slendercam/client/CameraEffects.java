@@ -1366,7 +1366,7 @@ public class CameraEffects {
         long ns = System.nanoTime();
         float dt = landNs == 0 ? 0.016F : Math.min(0.1F, (ns - landNs) / 1e9F);
         landNs = ns;
-        boolean ground = mc.player.isOnGround();
+        boolean ground = mc.player.onGround();
         float vy = ground ? 0F : (float) mc.player.getDeltaMovement().y * 20F;
         if (vy < landMinVy) landMinVy = vy;
         double py = mc.player.getY();
@@ -1417,7 +1417,7 @@ public class CameraEffects {
         float dt = ownNs == 0 ? 0.016F : Math.min(0.05F, (ns - ownNs) / 1e9F);
         ownNs = ns;
         double sp = mc.player.getDeltaMovement().horizontalDistance();
-        boolean moving = mc.player.isOnGround() && sp > 0.04;
+        boolean moving = mc.player.onGround() && sp > 0.04;
         boolean running = moving && mc.player.isSprinting();
         float k = Math.min(1F, dt * 8F);
         ownMove += ((moving ? 1F : 0F) - ownMove) * k;
@@ -1477,7 +1477,7 @@ public class CameraEffects {
         int k = (int) Math.floor((g[0] + 1.5707963F) / 3.1415927F);   // 0,1,2: the steps are at 90 and 270 degrees
         boolean stepNow = k > lastStepK;
         lastStepK = k;
-        if (!stepNow || g[1] < 0.5F || !mc.player.isOnGround() || mc.player.isInWater()) return;
+        if (!stepNow || g[1] < 0.5F || !mc.player.onGround() || mc.player.isInWater()) return;
         net.minecraft.core.BlockPos pos = mc.player.getOnPos();
         net.minecraft.world.level.block.state.BlockState st = mc.level.getBlockState(pos);
         if (st.isAir()) return;
