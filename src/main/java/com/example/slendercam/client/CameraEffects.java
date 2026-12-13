@@ -545,6 +545,9 @@ public class CameraEffects {
         // after the 8th page the sanity is 0 at once: a Slenderman that is still on the client for a tick or two must not bring the old value back
         if (System.currentTimeMillis() < finaleHoldMs) { rawSanity = 0F; noEntityRate = 0F; }
         else if (finaleRun) { rawSanity = 1F; noEntityRate = 0F; }
+        // the turn to him in the finale: the static (the Apply / Revert dice and its sounds) plays from the first moment, before he is in view;
+        // once he is in view the real sanity loss of the Slenderman mod rises above this floor and goes on as before
+        if (finaleTurn && !watcher) rawSanity = Math.max(rawSanity, FINALE_TURN_MIN_LOSS);
 
         // watcher mode: when he vanishes because the player comes closer, a very short static (60 ms)
         if (sl != null) {
@@ -947,6 +950,11 @@ public class CameraEffects {
 
     // ---- the runs of the finale (the Slenderman mod tells us through reflection)
     private static boolean finaleRun;
+    /** true during the turn to him (the Slenderman mod tells us through reflection). */
+    private static boolean finaleTurn;
+    /** sanity loss (0..1) that the turn to him has at least, so that the static glitch plays before he is in view. */
+    private static final float FINALE_TURN_MIN_LOSS = 0.05F;
+    public static void setFinaleTurn(boolean on) { finaleTurn = on; }
     private static long finalePoseMs;
     private static boolean finalePrevSeen;
 
