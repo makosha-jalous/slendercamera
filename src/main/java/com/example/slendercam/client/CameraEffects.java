@@ -575,7 +575,10 @@ public class CameraEffects {
 
         // sanity 0..1 follows the value of the Slenderman mod (it already depends on distance and stare time)
         float rawForCam = cam ? rawSanity : 0F;
-        sanity += (rawForCam - sanity) * 0.30F;
+        // the START of the fall is not smoothed: the sanity follows the value of the Slenderman mod upwards at once, so the sounds and the bending of the
+        // frame begin in the very moment it starts to fall (only the way back down stays soft; the layers below keep their own rise)
+        if (rawForCam > sanity) sanity = rawForCam;
+        else sanity += (rawForCam - sanity) * 0.30F;
         if (sanity < 0.001F) sanity = 0F;
 
         // HOLD of the shake while he is out of view: the distance that decides the shape stays at the last value seen (it is
@@ -987,8 +990,9 @@ public class CameraEffects {
         float dt = lastViewNs == 0L ? 0.016F : Math.min(0.05F, (ns - lastViewNs) / 1e9F);
         lastViewNs = ns;
         float k = 1F - (float) Math.exp(-dt * 9F);
-        viewLevel += (hudPressure - viewLevel) * k;
-        viewFov += (fovPressure - viewFov) * k;
+        // rising: at once (no smoothing at the start of the fall); falling: soft as before
+        viewLevel = hudPressure > viewLevel ? hudPressure : viewLevel + (hudPressure - viewLevel) * k;
+        viewFov = fovPressure > viewFov ? fovPressure : viewFov + (fovPressure - viewFov) * k;
         viewProx += (proxVol - viewProx) * k;
         if (viewLevel < 0.0005F) viewLevel = 0F;
         if (viewFov < 0.0005F) viewFov = 0F;
