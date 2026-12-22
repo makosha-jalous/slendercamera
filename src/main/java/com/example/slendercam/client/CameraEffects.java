@@ -1609,7 +1609,7 @@ public class CameraEffects {
     /** true between onFov and onCameraAngles of one frame: the player's option "view bobbing" is switched off just for the world render. */
     private static boolean vanillaBobSwitched;
 
-    private static final double FOV_BLEND_RATE = 30.0;   // = POSE_BLEND_RATE of the flashlight mod
+    private static final double FOV_BLEND_RATE = 5.0;    // 1/s: strong move at first, slow tail; ~99% in 1 s (same second as POSE_BLEND_TIME of the flashlight mod)
     private static double fovRatio = 0.0;
     private static long fovNs = 0L;
 
@@ -1626,7 +1626,7 @@ public class CameraEffects {
         }
         // the vanilla "FOV effects" stay: the view widens a little when running (and narrows with Slowness), as in the game
         double fov = e.getFOV();
-        // the changes of the view when the run starts / ends (the widening of the sprint, the narrowing of the slowness) flow with the same quick rate as the
+        // the changes of the view when the run starts / ends (the widening of the sprint, the narrowing of the slowness) flow within about 1 s (fast at first, slow catch-up at the end), like the
         // pose of the flashlight hand (POSE_BLEND_RATE 30 of the flashlight mod: about 100 ms), on top of the soft change of the game itself
         double configured = mc.options.fov().get();
         if (configured > 1.0) {
