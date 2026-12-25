@@ -222,6 +222,11 @@ public class CameraEffects {
     private static final int TELEPORT_SHORT_MS = 100;
     /** the chance of the SHORT sound when he jumped right in front of the player (flag 2); otherwise (and in the other 80 %) the classic one. */
     private static final float TELEPORT_SHORT_CHANCE = 0.20F;
+    /** the chance that the picture is turned UPSIDE DOWN (rotated by 180 degrees) for the length of a teleport flash or an Escape flash. */
+    private static final float FLIP_CHANCE = 0.25F;
+    private static long flipEndMs;
+    /** true while the picture is upside down (read by CameraHud when it draws the bent picture). */
+    public static boolean flipped() { return System.currentTimeMillis() < flipEndMs; }
     /** Jumpscare sound on teleport when he is out of view: only 10% of the time. */
     private static final float TELEPORT_UNSEEN_CHANCE = 0.10F;
     private static final double FRONT_RANGE = 30.0D;
@@ -746,6 +751,7 @@ public class CameraEffects {
         boolean shortOne = (flags & 2) != 0 && HUD_RNG.nextFloat() < TELEPORT_SHORT_CHANCE;
         int ms = shortOne ? TELEPORT_SHORT_MS : TELEPORT_CLASSIC_MS;
         teleportGlitchEndMs = System.currentTimeMillis() + ms;
+        flipEndMs = HUD_RNG.nextFloat() < FLIP_CHANCE ? teleportGlitchEndMs : 0L;
         if (GlitchPort.TELEPORT_FORCES_GLITCH) GlitchPort.force(ms / 1000F, 70F);
         mc.getSoundManager().play(SimpleSoundInstance.forUI((shortOne ? SlenderCamMod.TELEPORT_SHORT : SlenderCamMod.TELEPORT_CLASSIC).get(), 1.0F, 1.0F));
     }
@@ -912,7 +918,7 @@ public class CameraEffects {
     }
 
     /** the flash of Escape while there is static on the screen (colour split, bend of the frame, a piece of Static Heavy): half a second. */
-    private static final long SHORT_FLASH_MS = 500L;
+    private static final long SHORT_FLASH_MS = 310L;
 
     private static void playHeavyPiece(Minecraft mc, long now, long ms) {
         SimpleSoundInstance heavyPiece = SimpleSoundInstance.forUI(
@@ -930,7 +936,7 @@ public class CameraEffects {
         pauseGlitch();
     }
 
-    /** Escape while there is static on the screen: no pause, only a 0.5 s glitch (a piece of Static Heavy, colour split, grain burst) and a jump of the breathing. */
+    /** Escape while there is static on the screen: no pause, only a 0.31 s glitch (a piece of Static Heavy, colour split, grain burst) and a jump of the breathing. */
     public static void pauseGlitch() {
         Minecraft mc = Minecraft.getInstance();
         resumeSounds = true;       // Minecraft has already paused ALL sounds for the pause that we refused: they are started again at the next tick
@@ -939,7 +945,8 @@ public class CameraEffects {
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportGlitchEndMs = now + SHORT_FLASH_MS;      // colour split at the maximum + the grain burst
-        blipEndMs = now + SHORT_FLASH_MS;                // the bend of the frame for the same half second
+        blipEndMs = now + SHORT_FLASH_MS;                // the bend of the frame for the same 310 ms
+        flipEndMs = HUD_RNG.nextFloat() < FLIP_CHANCE ? now + SHORT_FLASH_MS : 0L;     // sometimes the picture is upside down for the flash
         newPose(1F);
         playHeavyPiece(mc, now, SHORT_FLASH_MS);         // ALWAYS a piece of Static Heavy with the flash
         GlitchPort.boostBreath(SHORT_FLASH_MS);                    // it counts as a flash of the static: the breathing jumps to the maximum for a moment
@@ -985,6 +992,7 @@ public class CameraEffects {
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportGlitchEndMs = now + ms;
+        flipEndMs = HUD_RNG.nextFloat() < FLIP_CHANCE ? teleportGlitchEndMs : 0L;     // sometimes the heroine runs upside down for the flash
         flash = 1F;
         playHeavyPiece(mc, now, ms);
     }

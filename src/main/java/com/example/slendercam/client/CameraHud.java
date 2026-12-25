@@ -524,6 +524,7 @@ public class CameraHud {
         float u = Mth.clamp((rx + 0F) / refW - TMP_B[0] / refW, 0F, 1F);
         float vv = (1F - ry / REF_H) + TMP_B[1] / REF_H;      // frame buffer textures are upside down
         float v = Mth.clamp(vv, 0F, 1F);
+        if (CameraEffects.flipped()) { px = refW - px; py = REF_H - py; }      // upside down: the whole bent picture is rotated by 180 degrees around the middle of the screen
         b.vertex(m, px, py, 0F).uv(u, v).endVertex();
     }
 
@@ -607,6 +608,10 @@ public class CameraHud {
         fishOffset(x, y, curRefW, TMP_B);
         out[0] = x + TMP_B[0];
         out[1] = y + TMP_B[1];
+        if (CameraEffects.flipped()) {       // upside down: the camera interface is rotated by 180 degrees around the middle of the screen, like the picture
+            out[0] = curRefW - out[0];
+            out[1] = REF_H - out[1];
+        }
     }
 
     private static final float[] TMP_D = new float[2];
