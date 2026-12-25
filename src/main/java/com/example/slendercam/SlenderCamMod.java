@@ -32,6 +32,9 @@ public class SlenderCamMod {
     public static final RegistryObject<SoundEvent> GLITCH_SHORT = sound("glitch_short");
     public static final RegistryObject<SoundEvent> BREATHING = sound("breathing");
     public static final RegistryObject<SoundEvent> TELEPORT = sound("teleport");
+    /** the two teleport sounds that are really used (TELEPORT above, the old one, is not played any more): the usual one and the short one. */
+    public static final RegistryObject<SoundEvent> TELEPORT_CLASSIC = sound("teleport_classic");
+    public static final RegistryObject<SoundEvent> TELEPORT_SHORT = sound("teleport_short");
     public static final RegistryObject<SoundEvent> ZOOM_ON = sound("zoom_on");
     public static final RegistryObject<SoundEvent> ZOOM_OFF = sound("zoom_off");
 

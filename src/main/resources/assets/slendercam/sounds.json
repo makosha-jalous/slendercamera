@@ -218,6 +218,16 @@
       "slendercam:teleport"
     ]
   },
+  "teleport_classic": {
+    "sounds": [
+      "slendercam:teleport_classic"
+    ]
+  },
+  "teleport_short": {
+    "sounds": [
+      "slendercam:teleport_short"
+    ]
+  },
   "breathing": {
     "sounds": [
       "slendercam:breathing"

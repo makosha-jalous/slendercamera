@@ -217,7 +217,11 @@ public class CameraEffects {
     private static final float BREATH_RISE_SLOW = 1F / 60F, BREATH_RISE_FAST = 1F / 60F, BREATH_FALL = 1F / 50F;
     private static final float BREATH_OFF_SANITY = 0.01F;
 
-    private static final int TELEPORT_GLITCH_MS = 220;
+    /** the flash (colour split, grain, scratches, fisheye pull) lasts exactly as long as the sound that goes with it (ms of the .ogg files). */
+    private static final int TELEPORT_CLASSIC_MS = 310;
+    private static final int TELEPORT_SHORT_MS = 100;
+    /** the chance of the SHORT sound when he jumped right in front of the player (flag 2); otherwise (and in the other 80 %) the classic one. */
+    private static final float TELEPORT_SHORT_CHANCE = 0.20F;
     /** Jumpscare sound on teleport when he is out of view: only 10% of the time. */
     private static final float TELEPORT_UNSEEN_CHANCE = 0.10F;
     private static final double FRONT_RANGE = 30.0D;
@@ -739,9 +743,11 @@ public class CameraEffects {
         if (!distort) return;
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
-        teleportGlitchEndMs = System.currentTimeMillis() + TELEPORT_GLITCH_MS + HUD_RNG.nextInt(60);
-        if (GlitchPort.TELEPORT_FORCES_GLITCH) GlitchPort.force(TELEPORT_GLITCH_MS / 1000F, 70F);
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SlenderCamMod.TELEPORT.get(), 1.0F, 1.0F));
+        boolean shortOne = (flags & 2) != 0 && HUD_RNG.nextFloat() < TELEPORT_SHORT_CHANCE;
+        int ms = shortOne ? TELEPORT_SHORT_MS : TELEPORT_CLASSIC_MS;
+        teleportGlitchEndMs = System.currentTimeMillis() + ms;
+        if (GlitchPort.TELEPORT_FORCES_GLITCH) GlitchPort.force(ms / 1000F, 70F);
+        mc.getSoundManager().play(SimpleSoundInstance.forUI((shortOne ? SlenderCamMod.TELEPORT_SHORT : SlenderCamMod.TELEPORT_CLASSIC).get(), 1.0F, 1.0F));
     }
 
     // ------------------------------------------------------------------------------------------
