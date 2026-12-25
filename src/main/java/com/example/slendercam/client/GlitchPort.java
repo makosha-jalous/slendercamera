@@ -329,7 +329,7 @@ final class GlitchPort {
                 // static glitch: from 65 %; its own chance (35 % at 65 %, 100 % from 70 %) AND the dice of the step
                 if (glitchIntensity <= 65F) { this.stop(); return; }
                 float pg = glitchIntensity >= 70F ? 1F : 0.35F + 0.65F * (glitchIntensity - 65F) / 5F;
-                v = (diceOn && RNG.nextFloat() < pg) ? 0.5F * GLITCH_SCALE : 0F;
+                v = (diceOn && RNG.nextFloat() < pg) ? GLITCH_VOLUME * GLITCH_SCALE : 0F;
             }
             this.volume = Math.max(0.0001F, v * CameraEffects.MASTER_VOLUME);
         }
@@ -363,19 +363,21 @@ final class GlitchPort {
         GlitchClip(String file, boolean loop) {
             super(event(file), SoundSource.MASTER);
             this.looping = loop; this.delay = 0;
-            this.volume = Math.max(0.0001F, 0.5F * GLITCH_SCALE * CameraEffects.MASTER_VOLUME);
+            this.volume = Math.max(0.0001F, GLITCH_VOLUME * GLITCH_SCALE * CameraEffects.MASTER_VOLUME);
             this.relative = true; this.attenuation = SoundInstance.Attenuation.NONE;
         }
 
         @Override public void tick() {
             if (glitchIntensity <= 0F) { this.stop(); return; }
-            // above 60 % of lost sanity every staticglitch file plays at 1.0, otherwise at 0.5
-            this.volume = Math.max(0.0001F, (glitchIntensity > LOUD_FROM_LOSS ? 1.0F : 0.5F) * GLITCH_SCALE * CameraEffects.MASTER_VOLUME);
+            // every staticglitch file plays at the same volume at every loss (1.0 x master 0.9 = 0.9)
+            this.volume = Math.max(0.0001F, GLITCH_VOLUME * GLITCH_SCALE * CameraEffects.MASTER_VOLUME);
         }
     }
 
-    /** the loss (%) above which the staticglitch files play at the full volume 1.0. */
+    /** the loss (%) above which the staticglitch files played louder (not used any more: the volume is GLITCH_VOLUME at every loss). */
     static final float LOUD_FROM_LOSS = 60F;
+    /** volume of every staticglitch file (before the master volume of the camera, 0.9): 1.0 at every loss, 0..100 %. */
+    private static final float GLITCH_VOLUME = 1.0F;
 
     /** every file of the staticglitch family: plain, 2 and 3, each in three tones/speeds: x1 (the original), x1.5 and x2. 9 files. */
     private static final String[] TIERS = { "", "_x15", "_x2" };
