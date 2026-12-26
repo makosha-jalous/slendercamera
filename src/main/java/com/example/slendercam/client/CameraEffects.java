@@ -227,8 +227,6 @@ public class CameraEffects {
     private static long flipEndMs;
     /** true while the picture is upside down (read by CameraHud when it draws the bent picture). */
     public static boolean flipped() { return System.currentTimeMillis() < flipEndMs; }
-    /** Jumpscare sound on teleport when he is out of view: only 10% of the time. */
-    private static final float TELEPORT_UNSEEN_CHANCE = 0.10F;
     private static final double FRONT_RANGE = 30.0D;
     private static final double FRONT_COS = 0.30D;
 
@@ -774,7 +772,7 @@ public class CameraEffects {
      */
     private static void onTeleport(Minecraft mc, int flags) {
         // flag 1 = he is SEEN by the player: always. Everything else (also flag 2 = only in front of him, not seen): only the rare chance
-        boolean distort = (flags & 1) != 0 || HUD_RNG.nextFloat() < TELEPORT_UNSEEN_CHANCE;
+        boolean distort = (flags & 1) != 0;      // like in the original: the flash only when he lands in the view of the player, otherwise he appears silently
         if (!distort) return;
         teleportSignX = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
