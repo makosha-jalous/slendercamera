@@ -753,7 +753,8 @@ public class CameraEffects {
         teleportGlitchEndMs = System.currentTimeMillis() + ms;
         flipEndMs = HUD_RNG.nextFloat() < FLIP_CHANCE ? teleportGlitchEndMs : 0L;
         if (GlitchPort.TELEPORT_FORCES_GLITCH) GlitchPort.force(ms / 1000F, 70F);
-        mc.getSoundManager().play(SimpleSoundInstance.forUI((shortOne ? SlenderCamMod.TELEPORT_SHORT : SlenderCamMod.TELEPORT_CLASSIC).get(), 1.0F, 1.0F));
+        // like in the original and like the Escape flash: NO separate teleport sound, the flash is a piece of the Static Heavy track (310 or 100 ms)
+        playHeavyPiece(mc, System.currentTimeMillis(), ms);
     }
 
     // ------------------------------------------------------------------------------------------
