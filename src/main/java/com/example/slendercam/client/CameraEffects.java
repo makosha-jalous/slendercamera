@@ -382,6 +382,36 @@ public class CameraEffects {
         return System.currentTimeMillis() < teleportGlitchEndMs;
     }
 
+    // ---- the strong random distortion of the flashes (teleport, Escape flash, the runs) ----
+    /** extra fisheye gains (share of the picture width / height that the middle of an edge moves; corners stay): > 0 = swell (edges go out), < 0 = squeeze. */
+    private static float distX, distY;
+    private static final float DIST_MAX = 0.42F;       // above 0.5 the picture would fold over itself
+
+    /** true while a flash (teleport, Escape flash, blip) or a run of the finale is on: the strong distortion is drawn. */
+    public static boolean distortActive() {
+        if (distX == 0F && distY == 0F) return false;
+        return tpActive() || System.currentTimeMillis() < blipEndMs || (finaleRun && CameraHud.fx());
+    }
+    public static float distortX() { return distortActive() ? distX : 0F; }
+    public static float distortY() { return distortActive() ? distY : 0F; }
+
+    /**
+     * A new random distortion for one flash: stretch along X only, stretch along Y only, swell (both out), squeeze (both in)
+     * or a mix. The corners of the interface stay almost where they are, the middles of the edges move very far (they can leave the screen).
+     * Upside down (flip) it is mostly a very strong stretch along X.
+     */
+    private static void rollDistortion(boolean flip) {
+        float big = 0.26F + HUD_RNG.nextFloat() * (DIST_MAX - 0.26F);    // 0.26 .. 0.42
+        float sgn = HUD_RNG.nextFloat() < 0.7F ? 1F : -1F;
+        float r = HUD_RNG.nextFloat();
+        if (flip && r < 0.6F) r = 0F;                                    // upside down: mostly the horizontal stretch
+        if (r < 0.28F) { distX = sgn * big; distY = 0F; }                // stretch along X
+        else if (r < 0.52F) { distX = 0F; distY = sgn * big; }           // stretch along Y
+        else if (r < 0.74F) { distX = big; distY = big * (0.7F + 0.3F * HUD_RNG.nextFloat()); }                      // swell
+        else if (r < 0.90F) { distX = -big; distY = -big * (0.7F + 0.3F * HUD_RNG.nextFloat()); }                    // squeeze
+        else { distX = (HUD_RNG.nextBoolean() ? 1F : -1F) * big; distY = (HUD_RNG.nextBoolean() ? 1F : -1F) * big * 0.8F; }   // mix
+    }
+
     public static float teleportGlitch() { return tpActive() ? 1F : 0F; }
     public static float teleportSignX() { return teleportSignX; }
     public static float teleportSignY() { return teleportSignY; }
@@ -752,6 +782,7 @@ public class CameraEffects {
         int ms = shortOne ? TELEPORT_SHORT_MS : TELEPORT_CLASSIC_MS;
         teleportGlitchEndMs = System.currentTimeMillis() + ms;
         flipEndMs = HUD_RNG.nextFloat() < FLIP_CHANCE ? teleportGlitchEndMs : 0L;
+        rollDistortion(flipEndMs != 0L);
         if (GlitchPort.TELEPORT_FORCES_GLITCH) GlitchPort.force(ms / 1000F, 70F);
         // like in the original and like the Escape flash: NO separate teleport sound, the flash is a piece of the Static Heavy track (310 or 100 ms)
         playHeavyPiece(mc, System.currentTimeMillis(), ms);
@@ -994,6 +1025,7 @@ public class CameraEffects {
         teleportSignY = HUD_RNG.nextBoolean() ? 1F : -1F;
         teleportGlitchEndMs = now + ms;
         flipEndMs = HUD_RNG.nextFloat() < FLIP_CHANCE ? teleportGlitchEndMs : 0L;     // sometimes the heroine runs upside down for the flash
+        rollDistortion(flipEndMs != 0L);
         flash = 1F;
         playHeavyPiece(mc, now, ms);
     }
@@ -1025,6 +1057,7 @@ public class CameraEffects {
     /** a new random bent pose of the frame (strength 0..1): used only by the short blip of the watcher. */
     private static void newPose(float strength) {
         poseStartMs = System.currentTimeMillis();
+        rollDistortion(flipped());
         float j = jitter(24);
         twV = Math.signum(j == 0F ? 1F : j) * Mth.clamp(0.5F + Math.abs(j), 0.5F, 1F) * strength;
         twVB = HUD_RNG.nextFloat() < 0.85F ? signedKick(strength) : 0F;
