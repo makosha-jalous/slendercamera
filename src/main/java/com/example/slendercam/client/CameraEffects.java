@@ -329,6 +329,7 @@ public class CameraEffects {
     private static int breathSeenTicks;
     /** the watcher vanished in front of the player: a very short static (about 60 ms). */
     private static int lastBlip = -1;
+    private static int lastWeak = -1;
     private static long blipEndMs;
 
     private static final class TickSound {
@@ -383,7 +384,9 @@ public class CameraEffects {
     // ---- the strong random distortion of the flashes (teleport, Escape flash, the runs) ----
     /** extra fisheye gains (share of the picture width / height that the middle of an edge moves; corners stay): > 0 = swell (edges go out), < 0 = squeeze. */
     private static float distX, distY;
-    private static final float DIST_MAX = 0.42F;       // above 0.5 the picture would fold over itself
+    private static final float DIST_MAX = 0.42F;       // outwards (swell / stretch); above 0.5 the picture would fold over itself
+    private static final float DIST_MIN = 0.26F;
+    private static final float SQUEEZE_SCALE = 0.45F;  // inwards (squeeze) is much weaker than outwards
 
     /** true while a flash (teleport, Escape flash, blip) or a run of the finale is on: the strong distortion is drawn. */
     public static boolean distortActive() {
@@ -399,7 +402,7 @@ public class CameraEffects {
      * Upside down (flip) it is mostly a very strong stretch along X.
      */
     private static void rollDistortion(boolean flip) {
-        float big = 0.26F + HUD_RNG.nextFloat() * (DIST_MAX - 0.26F);    // 0.26 .. 0.42
+        float big = DIST_MIN + HUD_RNG.nextFloat() * (DIST_MAX - DIST_MIN);    // 0.26 .. 0.42
         float sgn = HUD_RNG.nextFloat() < 0.7F ? 1F : -1F;
         float r = HUD_RNG.nextFloat();
         if (flip && r < 0.6F) r = 0F;                                    // upside down: mostly the horizontal stretch
@@ -408,6 +411,8 @@ public class CameraEffects {
         else if (r < 0.74F) { distX = big; distY = big * (0.7F + 0.3F * HUD_RNG.nextFloat()); }                      // swell
         else if (r < 0.90F) { distX = -big; distY = -big * (0.7F + 0.3F * HUD_RNG.nextFloat()); }                    // squeeze
         else { distX = (HUD_RNG.nextBoolean() ? 1F : -1F) * big; distY = (HUD_RNG.nextBoolean() ? 1F : -1F) * big * 0.8F; }   // mix
+        if (distX < 0F) distX *= SQUEEZE_SCALE;                           // inwards is weaker, so the interface does not fold into the middle
+        if (distY < 0F) distY *= SQUEEZE_SCALE;
     }
 
     public static float teleportGlitch() { return tpActive() ? 1F : 0F; }
@@ -486,6 +491,7 @@ public class CameraEffects {
         proxVol = 0F;
         noEntityRate = 0F;
         lastBlip = -1;
+        lastWeak = -1;
         flash = 0F;
         deathPhase = 0;
         deathBlackTicks = 0;
@@ -585,6 +591,19 @@ public class CameraEffects {
         // the turn to him in the finale: the static (the Apply / Revert dice and its sounds) plays from the first moment, before he is in view;
         // once he is in view the real sanity loss of the Slenderman mod rises above this floor and goes on as before
         if (finaleTurn && !watcher) rawSanity = Math.max(rawSanity, FINALE_TURN_MIN_LOSS);
+
+        // the near sight sound of the original comes with GlitchEffect(0.16, 0.5): a very weak glitch for 0.16 s
+        if (sl != null) {
+            Number wn = callNumber(sl, "getWeakCue");
+            if (wn != null) {
+                int w = wn.intValue();
+                if (lastWeak < 0) lastWeak = w;
+                else if (w != lastWeak) {
+                    lastWeak = w;
+                    if (cam && dist < 200.0D) GlitchPort.force(0.16F, 0.5F);
+                }
+            }
+        }
 
         // watcher mode: when he vanishes because the player comes closer, a very short static (60 ms)
         if (sl != null) {
@@ -781,9 +800,9 @@ public class CameraEffects {
         teleportGlitchEndMs = System.currentTimeMillis() + ms;
         flipEndMs = HUD_RNG.nextFloat() < FLIP_CHANCE ? teleportGlitchEndMs : 0L;
         rollDistortion(flipEndMs != 0L);
-        if (GlitchPort.TELEPORT_FORCES_GLITCH) GlitchPort.force(ms / 1000F, 70F);
-        // like in the original and like the Escape flash: NO separate teleport sound, the flash is a piece of the Static Heavy track (310 or 100 ms)
-        playHeavyPiece(mc, System.currentTimeMillis(), ms);
+        GlitchPort.boostBreath(BREATH_HOLD_MS);
+        if (GlitchPort.TELEPORT_FORCES_GLITCH) GlitchPort.forceTeleport(ms / 1000F);
+        // like in the original: NO separate sound, the sound of the flash is the static layers (light, medium, heavy + staticglitch) of the forced glitch above
     }
 
     // ------------------------------------------------------------------------------------------
@@ -949,6 +968,8 @@ public class CameraEffects {
 
     /** the flash of Escape while there is static on the screen (colour split, bend of the frame, a piece of Static Heavy): half a second. */
     private static final long SHORT_FLASH_MS = 310L;
+    /** the breathing of the heroine is held at 100 % for this long after a teleport or the Escape flash, then it falls by the usual rule. */
+    private static final long BREATH_HOLD_MS = 1000L;
 
     private static void playHeavyPiece(Minecraft mc, long now, long ms) {
         SimpleSoundInstance heavyPiece = SimpleSoundInstance.forUI(
@@ -979,7 +1000,7 @@ public class CameraEffects {
         flipEndMs = HUD_RNG.nextFloat() < FLIP_CHANCE ? now + SHORT_FLASH_MS : 0L;     // sometimes the picture is upside down for the flash
         newPose(1F);
         playHeavyPiece(mc, now, SHORT_FLASH_MS);         // ALWAYS a piece of Static Heavy with the flash
-        GlitchPort.boostBreath(SHORT_FLASH_MS);                    // it counts as a flash of the static: the breathing jumps to the maximum for a moment
+        GlitchPort.boostBreath(BREATH_HOLD_MS);                    // it counts as a flash of the static: the breathing jumps to the maximum for a moment
     }
 
     private static boolean resumeSounds;
