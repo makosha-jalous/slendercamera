@@ -82,10 +82,16 @@ final class GlitchPort {
     // ---- readers ----
     static float intensity() { return glitchIntensity; }
     static boolean dice() { return diceOn; }
-    static float scared() { return System.currentTimeMillis() < breathBoostUntilMs ? 1F : scared; }
+    static float scared() { return scared; }
     private static long breathBoostUntilMs;
-    /** a flash of the static that is not a dice roll (Escape): for this long the breathing is at the FULL volume (it starts if it was silent), then it goes back. */
-    static void boostBreath(long ms) { breathBoostUntilMs = System.currentTimeMillis() + ms; }
+    /**
+     * a flash (teleport, Escape): the breathing jumps to the FULL volume at once (it starts if it was silent) and stays there for ms,
+     * then it falls by the usual rule (0.01 per step, but never below the level of the current sanity loss) = the same decay as always.
+     */
+    static void boostBreath(long ms) {
+        breathBoostUntilMs = System.currentTimeMillis() + ms;
+        scared = 1F;
+    }
     static float strengthX() { return strengthX; }
     static float strengthY() { return strengthY; }
     static float grainMax() { return grainMax; }
@@ -156,7 +162,12 @@ final class GlitchPort {
     /** GlitchEffect(duration, intensity): for the given seconds every step is an Apply with that intensity, then intensity 0 and a Revert. */
     static void force(float seconds, float intensity) {
         forcedSteps = Math.max(0, Math.round(seconds / STEP));
-        forcedIntensity = Mth.clamp(intensity, 0F, 100F);
+        forcedIntensity = Math.max(0F, intensity);       // like the original: no upper limit (the teleport uses 500)
+    }
+
+    /** the glitch of a teleport of Slenderman in view: GlitchEffect(duration, 500) of the original (all layers of the static at the maximum, the fisheye X / Y of intensity 500). */
+    static void forceTeleport(float seconds) {
+        force(seconds, 500F);
     }
 
     private static void fixedUpdate() {
@@ -172,6 +183,8 @@ final class GlitchPort {
         // in our death scene the breathing has to keep sounding, so that check is left out.)
         if (holdClip) {
             scared = 1F;                                   // the runs: the breathing never stops
+        } else if (System.currentTimeMillis() < breathBoostUntilMs) {
+            scared = 1F;                                   // a flash: the breathing is held at the maximum for about 1 s
         } else if (glitchIntensity / 100F > scared) {
             scared = glitchIntensity / 100F;
         } else {
@@ -270,7 +283,7 @@ final class GlitchPort {
     static final long CLIP_SWAP_MIN_MS = 2000L, CLIP_SWAP_MAX_MS = 4000L;
     private static long clipSwapAtMs;
     /** forced glitch (GlitchEffect) on a teleport of Slenderman; false = not used (as in our old version). */
-    static final boolean TELEPORT_FORCES_GLITCH = false;
+    static final boolean TELEPORT_FORCES_GLITCH = true;
     /** true = the volume of the layers is set every 20 ms step (SoundFast); false = the average once per game tick. Switch in the game: /camaudio fast | tick */
     static boolean FAST_AUDIO = true;
 

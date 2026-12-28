@@ -273,12 +273,13 @@ public class CameraHud {
     /** fisheye displacement (in reference pixels) of a source point (x, y): where it ends up on the screen is (x + dx, y + dy). */
     private static void fishOffset(float x, float y, int refW, float[] out) {
         float sx = GlitchPort.strengthX() * FISHEYE_GAIN, sy = GlitchPort.strengthY() * FISHEYE_GAIN;
-        if (sx == 0F && sy == 0F) { out[0] = 0F; out[1] = 0F; return; }
+        float gx = CameraEffects.distortX(), gy = CameraEffects.distortY();      // the strong random distortion of the flashes
+        if (sx == 0F && sy == 0F && gx == 0F && gy == 0F) { out[0] = 0F; out[1] = 0F; return; }
         float cx = 2F * (x / refW) - 1F;
         float cy = 2F * (1F - y / REF_H) - 1F;                 // y up, like Unity
         float ar = refW / (float) REF_H;
-        float offX = (1F - cy * cy) * sy * FISH_K * cx;
-        float offY = (1F - cx * cx) * sx * ar * FISH_K * cy;
+        float offX = (1F - cy * cy) * (sy * FISH_K + gx) * cx;
+        float offY = (1F - cx * cx) * (sx * ar * FISH_K + gy) * cy;
         out[0] = offX * refW;
         out[1] = -offY * REF_H;
     }
@@ -364,7 +365,7 @@ public class CameraHud {
         float moved = Math.abs(defL - restL) + Math.abs(defR - restR) + Math.abs(defT - restT) + Math.abs(defB - restB)
                 + Math.abs(vBend) + Math.abs(hBend);
         float ca = CameraEffects.chromatic();
-        if (moved < 0.5F && !GlitchPort.fisheyeActive() && ca <= 0.002F) return;
+        if (moved < 0.5F && !GlitchPort.fisheyeActive() && !CameraEffects.distortActive() && ca <= 0.002F) return;
         try {
             Minecraft mc = Minecraft.getInstance();
             RenderTarget main = mc.getMainRenderTarget();
@@ -523,6 +524,7 @@ public class CameraHud {
         float u = Mth.clamp((rx + 0F) / refW - TMP_B[0] / refW, 0F, 1F);
         float vv = (1F - ry / REF_H) + TMP_B[1] / REF_H;      // frame buffer textures are upside down
         float v = Mth.clamp(vv, 0F, 1F);
+        if (CameraEffects.flipped()) { px = refW - px; py = REF_H - py; }      // upside down: the whole bent picture is rotated by 180 degrees around the middle of the screen
         b.vertex(m, px, py, 0F).uv(u, v).endVertex();
     }
 
@@ -606,6 +608,10 @@ public class CameraHud {
         fishOffset(x, y, curRefW, TMP_B);
         out[0] = x + TMP_B[0];
         out[1] = y + TMP_B[1];
+        if (CameraEffects.flipped()) {       // upside down: the camera interface is rotated by 180 degrees around the middle of the screen, like the picture
+            out[0] = curRefW - out[0];
+            out[1] = REF_H - out[1];
+        }
     }
 
     private static final float[] TMP_D = new float[2];
